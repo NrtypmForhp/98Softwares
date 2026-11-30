@@ -18,7 +18,8 @@ confirm-delete-category-description: Do you want to delete the category you are 
 no-categories-warning: No categories exist! Create one with "NEW CATEGORY" button
 new-product: New product
 create-modify-product: Create or modify product
-create-modify-product-category: You are creating or editing a product in the category
+product-category-description: Insert category name
+product-category: Category
 product-name-description: Insert a name for the product
 product-name: Product
 product-price-description: Insert product unit price
@@ -27,6 +28,7 @@ product-additions: Create additions for product (max 10 to each product)
 new-addition: New addition
 addition: Addition
 max-additions-reached-warning: You can add a maximum of 10 additions to each product!
+product-category-warning: Category cannot be empty!
 product-name-warning: Product name cannot be empty!
 product-price-warning: Product price it's not correct!
 addition-name-warning: Addition description cannot be empty!

@@ -186,6 +186,39 @@ def insert_one(collection:str, p_query:dict | None = None):
             ) from exc
         raise
 
+# Update one into database
+def update_one(collection:str, p_filter:dict | None = None, p_query:dict | None = None, upsert:bool = False):
+    filter_doc = p_filter if p_filter is not None else {}
+    update_doc = p_query if p_query is not None else {}
+
+    db, is_local = _get_current_db()
+
+    if db is None:
+        raise RemoteDatabaseError("Connection to remote database failed!")
+
+    try:
+        col = db[collection]
+
+        if is_local and upsert:
+            if col.find_one(filter_doc) is None:
+                new_doc = dict(filter_doc)
+                if "$set" in update_doc and isinstance(update_doc["$set"], dict):
+                    new_doc.update(update_doc["$set"])
+                elif isinstance(update_doc, dict):
+                    new_doc.update(
+                        {k: v for k, v in update_doc.items() if not k.startswith("$")}
+                    )
+                return col.insert_one(new_doc)
+            return col.update_one(filter_doc, update_doc, upsert=False)
+
+        return col.update_one(filter_doc, update_doc, upsert=upsert)
+    except PyMongoError as exc:
+        if not is_local:
+            raise RemoteDatabaseError(
+                f"Impossible to connect to remote database: {exc}"
+            ) from exc
+        raise
+
 # Delete one from database
 def delete_one(collection:str, p_query:dict | None = None):
     query = p_query if p_query is not None else {}
@@ -269,24 +302,22 @@ def write_settings(style:str, language:str, header:str, db_connection:str, defau
 
 # Load categories
 def load_categories() -> list[str]:
-    categories = find_all("orders_categories", {}, {"category": 1})
+    categories = find_all("orders_products", {}, {"category": 1})
     if categories is None: return []
 
     categories_list = []
     for category in categories:
-        categories_list.append(category["category"])
+        if category not in categories_list:
+            categories_list.append(category["category"])
     return categories_list
 
-# Create new category
-def create_new_category(category:str) -> str:
-    # Check if category already exists
-    if find_one("orders_categories", {"category": category}) != None:
-        return "category_already_exists"
-
-    insert_one("orders_categories", {"category": category})
-    return "ok"
-
-# Delete category
-def delete_category(category:str) -> str:
-    delete_one("orders_categories", {"category": category})
-    return "ok"
+# Insert or modify product
+def insert_modify_product(product_data:dict) -> None:
+    filter_doc = {
+        "category": product_data["category"],
+        "name": product_data["name"]
+    }
+    update_doc = {
+        "$set": product_data
+    }
+    update_one("orders_products", filter_doc, update_doc, True)

@@ -18,7 +18,8 @@ confirm-delete-category-description: Vuoi eliminare la categoria in uso? Oltre a
 no-categories-warning: Non esistono categorie! Creane una con il pulsante "NUOVA CATEGORIA"
 new-product: Nuovo prodotto
 create-modify-product: Crea o modifica prodotto
-create-modify-product-category: Stai creando o modificando un prodotto nella categoria
+product-category-description: Inserisci un nome per la categoria
+product-category: Categoria
 product-name-description: Inserisci un nome per il prodotto
 product-name: Prodotto
 product-price-description: Inserisci il prezzo unitario del prodotto
@@ -27,6 +28,7 @@ product-additions: Crea un aggiunta per il prodotto (massimo 10 per prodotto)
 new-addition: Nuova aggiunta
 addition: Aggiunta
 max-additions-reached-warning: Puoi aggiungere un massimo di 10 aggiunte per prodotto!
+product-category-warning: La categoria non può essere vuota!
 product-name-warning: Il nome prodotto non può essere vuoto!
 product-price-warning: Il prezzo del prodotto non è corretto!
 addition-name-warning: La descrizione dell'aggiunta non può essere vuota!

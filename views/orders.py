@@ -19,7 +19,7 @@ from views.base_dialog import BaseDialog
 from modules.session import session
 
 # Database import
-from modules.db import load_categories, create_new_category, delete_category
+from modules.db import load_categories, insert_modify_product
 
 # Components import
 from views.components import WrappedLabel, NonScrollingComboBox, InputDialog, ExpandedLineEdit, ExpandedTableWidget
@@ -31,7 +31,7 @@ from modules.constants import PICTURES_DIRECTORY
 class CreateModifyProduct(BaseDialog):
     final_product = Signal(dict)
 
-    def __init__(self, category:str, product_data:dict={}, parent=None):
+    def __init__(self, product_data:dict={}, parent=None):
         super().__init__(title=session.get("msg")["orders_view"]["create-modify-product"])
 
         # Define max additions
@@ -40,9 +40,15 @@ class CreateModifyProduct(BaseDialog):
         # Set main layout
         self.lay = self.content_layout
 
-        l_category = WrappedLabel(text=f'{session.get("msg")["orders_view"]["create-modify-product-category"]} {category}')
+        l_category = WrappedLabel(text=f'{session.get("msg")["orders_view"]["product-category-description"]}')
         l_category.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.lay.addWidget(l_category)
+
+        self.le_product_category = ExpandedLineEdit()
+        self.le_product_category.setText(product_data.get("product_category", ""))
+        self.le_product_category.setPlaceholderText(session.get("msg")["orders_view"]["product-category"])
+        self.le_product_category.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.lay.addWidget(self.le_product_category)
 
         self.lay.addSpacing(10)
 
@@ -153,11 +159,20 @@ class CreateModifyProduct(BaseDialog):
             self._update_additions_table_height()
 
     def create_modify_product(self):
-        # Get product name and price
+        # Get product category, name and price
+        product_category = self.le_product_category.text().upper().strip()
         product_name = self.le_product_name.text().upper().strip()
         product_price = self.le_product_price.text().replace(" ", "").replace(",", ".")
 
-        # Check name and price
+        # Check category, name and price
+
+        if not product_category:
+            error_msg = QMessageBox(self)
+            error_msg.setWindowTitle(session.get("msg")["errors"]["warning"])
+            error_msg.setText(session.get("msg")["orders_view"]["product-category-warning"])
+            error_msg.exec()
+            return
+
         if not product_name:
             error_msg = QMessageBox(self)
             error_msg.setWindowTitle(session.get("msg")["errors"]["warning"])
@@ -217,7 +232,16 @@ class CreateModifyProduct(BaseDialog):
                     "price": price_float
                 })
 
-        print(additions)
+        product_data = {
+            "category": product_category,
+            "name": product_name,
+            "price": product_price_float,
+            "additions": additions
+        }
+
+        insert_modify_product(product_data)
+        self.final_product.emit(product_data)
+        self.close()
 
 # ** Main Window **
 class OrdersWindow(BaseWindow):
@@ -348,16 +372,6 @@ class OrdersWindow(BaseWindow):
         self.cb_category.addItems(categories_list)
         category_lay.addWidget(self.cb_category)
 
-        b_new_category = QPushButton(session.get("msg")["orders_view"]["new-category"])
-        b_new_category.setAccessibleName("b_main")
-        b_new_category.clicked.connect(self.new_category_button)
-        category_lay.addWidget(b_new_category)
-
-        b_delete_category = QPushButton(session.get("msg")["orders_view"]["delete-category"])
-        b_delete_category.setAccessibleName("b_red")
-        b_delete_category.clicked.connect(self.delete_category_button)
-        category_lay.addWidget(b_delete_category)
-
         b_new_product = QPushButton(session.get("msg")["orders_view"]["new-product"])
         b_new_product.setAccessibleName("b_main")
         b_new_product.clicked.connect(self.new_product_button)
@@ -397,67 +411,22 @@ class OrdersWindow(BaseWindow):
 
         self.le_customer_table.setText(str(int_table_number))
 
-    def new_category_button(self): # Press on new category button
-        dialog = InputDialog(session.get("msg")["orders_view"]["new-category"], session.get("msg")["orders_view"]["new-category-description"], self)
-        if dialog.exec() == QDialog.DialogCode.Accepted:
-
-            category = dialog.get_text().strip().upper()
-            try:
-                response = create_new_category(category)
-            except Exception:
-                error_msg = QMessageBox(self)
-                error_msg.setWindowTitle(session.get("msg")["errors"]["error"])
-                error_msg.setText(session.get("msg")["errors"]["db-connection-failed"])
-                error_msg.exec()
-                return
-
-            if response != "ok": # If category already exists, simply set the combobox text to the existint category
-                self.cb_category.setCurrentText(category)
-            else:
-                self.cb_category.addItem(category)
-                self.cb_category.setCurrentText(category)
-
-    def delete_category_button(self): # Press on delete category button
-        # Check if a category is selected
-        if self.cb_category.currentText() == "":
-            error_msg = QMessageBox(self)
-            error_msg.setWindowTitle(session.get("msg")["errors"]["warning"])
-            error_msg.setText(session.get("msg")["orders_view"]["no-categories-warning"])
-            error_msg.exec()
-            return
-
-        # Set a confirm message
-        msg_box = QMessageBox(self)
-        msg_box.setWindowTitle(session.get("msg")["orders_view"]["delete-category"])
-        msg_box.setText(session.get("msg")["orders_view"]["confirm-delete-category-description"])
-
-        btn_yes = msg_box.addButton(session.get("msg")["main_messages"]["confirm"], QMessageBox.ButtonRole.YesRole)
-        btn_no = msg_box.addButton(session.get("msg")["main_messages"]["cancel"], QMessageBox.ButtonRole.NoRole)
-
-        msg_box.setDefaultButton(btn_no) # Default button if you press Enter
-
-        msg_box.exec()
-
-        if msg_box.clickedButton() == btn_yes:
-            category = self.cb_category.currentText()
-            try:
-                delete_category(category)
-            except Exception:
-                error_msg = QMessageBox(self)
-                error_msg.setWindowTitle(session.get("msg")["errors"]["error"])
-                error_msg.setText(session.get("msg")["errors"]["db-connection-failed"])
-                error_msg.exec()
-                return
-            self.cb_category.removeItem(self.cb_category.currentIndex())
-
     def new_product_button(self): # Press on new product button
-        # Check if a category is selected
-        if self.cb_category.currentText() == "":
-            error_msg = QMessageBox(self)
-            error_msg.setWindowTitle(session.get("msg")["errors"]["warning"])
-            error_msg.setText(session.get("msg")["orders_view"]["no-categories-warning"])
-            error_msg.exec()
-            return
-
-        dialog = CreateModifyProduct(self.cb_category.currentText())
+        product_data = {
+            "category": self.cb_category.currentText()
+        }
+        dialog = CreateModifyProduct(product_data=product_data)
+        dialog.final_product.connect(self._on_product_created)
         dialog.exec()
+
+    def _on_product_created(self, product_data:dict):
+        category = product_data.get("category", "")
+
+        if category:
+            index = self.cb_category.findText(category, Qt.MatchFlag.MatchFixedString | Qt.MatchFlag.MatchCaseSensitive)
+
+            if index == -1:
+                self.cb_category.addItem(category)
+                index = self.cb_category.count() - 1
+
+            self.cb_category.setCurrentIndex(index)
