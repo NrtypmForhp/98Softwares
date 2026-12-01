@@ -19,7 +19,7 @@ from views.base_dialog import BaseDialog
 from modules.session import session
 
 # Database import
-from modules.db import load_categories, insert_modify_product
+from modules.db import load_categories, insert_modify_product, load_products
 
 # Components import
 from views.components import WrappedLabel, NonScrollingComboBox, InputDialog, ExpandedLineEdit, ExpandedTableWidget
@@ -45,7 +45,7 @@ class CreateModifyProduct(BaseDialog):
         self.lay.addWidget(l_category)
 
         self.le_product_category = ExpandedLineEdit()
-        self.le_product_category.setText(product_data.get("product_category", ""))
+        self.le_product_category.setText(product_data.get("category", ""))
         self.le_product_category.setPlaceholderText(session.get("msg")["orders_view"]["product-category"])
         self.le_product_category.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.lay.addWidget(self.le_product_category)
@@ -57,7 +57,7 @@ class CreateModifyProduct(BaseDialog):
         self.lay.addWidget(l_name_description)
 
         self.le_product_name = ExpandedLineEdit()
-        self.le_product_name.setText(product_data.get("product_name", ""))
+        self.le_product_name.setText(product_data.get("name", ""))
         self.le_product_name.setPlaceholderText(session.get("msg")["orders_view"]["product-name"])
         self.le_product_name.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.lay.addWidget(self.le_product_name)
@@ -70,7 +70,7 @@ class CreateModifyProduct(BaseDialog):
 
         self.le_product_price = ExpandedLineEdit()
         if product_data.get("product_price", "") != "":
-            product_price = f"{float(product_data['product_price']):.2f}"
+            product_price = f"{float(product_data['price']):.2f}"
         else: product_price = ""
         self.le_product_price.setText(product_price)
         self.le_product_price.setPlaceholderText(session.get("msg")["orders_view"]["product-price"])
@@ -370,6 +370,7 @@ class OrdersWindow(BaseWindow):
             return
 
         self.cb_category.addItems(categories_list)
+        self.cb_category.currentTextChanged.connect(self.load_products_to_table)
         category_lay.addWidget(self.cb_category)
 
         b_new_product = QPushButton(session.get("msg")["orders_view"]["new-product"])
@@ -379,7 +380,23 @@ class OrdersWindow(BaseWindow):
 
         f_products_lay.addLayout(category_lay)
 
-        f_products_lay.addStretch() # Push widgets to the top
+        f_products_lay.addSpacing(15)
+
+        # Products table
+        self.t_products = ExpandedTableWidget(0, 2)
+        self.t_products.setHorizontalHeaderLabels([
+            session.get("msg")["orders_view"]["product-name"],
+            session.get("msg")["orders_view"]["product-price"]
+        ])
+        self.t_products.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        self.t_products.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.t_products.verticalHeader().setVisible(False)
+        self.t_products.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.t_products.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        f_products_lay.addWidget(self.t_products, stretch=1)
+
+        # First products load
+        self.load_products_to_table()
 
     def table_button_minus(self): # Reduce the table number by 1
         table_number = self.le_customer_table.text()
@@ -430,3 +447,30 @@ class OrdersWindow(BaseWindow):
                 index = self.cb_category.count() - 1
 
             self.cb_category.setCurrentIndex(index)
+
+    def _add_product_to_products_table(self, product:str, price:float):
+        row = self.t_products.rowCount()
+        self.t_products.insertRow(row)
+
+        product_name = QTableWidgetItem(product)
+        price_item = QTableWidgetItem(f"{price:.2f}")
+
+        # Set datas
+        product_name.setData(Qt.ItemDataRole.UserRole, {
+            "price": price
+        })
+
+        self.t_products.setItem(row, 0, product_name)
+        self.t_products.setItem(row, 1, price_item)
+
+    def load_products_to_table(self):
+        # Clear table
+        self.t_products.setRowCount(0)
+
+        products_list = load_products(self.cb_category.currentText())
+
+        for product_item in products_list:
+            self._add_product_to_products_table(
+                product_item["name"],
+                product_item["price"]
+            )

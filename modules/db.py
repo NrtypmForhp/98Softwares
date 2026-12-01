@@ -321,3 +321,21 @@ def insert_modify_product(product_data:dict) -> None:
         "$set": product_data
     }
     update_one("orders_products", filter_doc, update_doc, True)
+
+# Load products
+def load_products(category:str) -> list:
+    if not category: return []
+
+    products_loaded = find_all("orders_products", {"category": category}, {"_id": 0})
+
+    products_list = []
+
+    for product_item in products_loaded:
+        product_dict = {
+            "name": product_item["name"],
+            "price": product_item["price"],
+            "addition": product_item["additions"]
+        }
+        products_list.append(product_dict)
+
+    return products_list
