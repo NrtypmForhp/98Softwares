@@ -19,7 +19,7 @@ from views.base_dialog import BaseDialog
 from modules.session import session
 
 # Database import
-from modules.db import load_categories, insert_modify_product, load_products
+from modules.db import load_categories, insert_modify_product, load_products, delete_product
 
 # Components import
 from views.components import WrappedLabel, NonScrollingComboBox, InputDialog, ExpandedLineEdit, ExpandedTableWidget
@@ -69,7 +69,7 @@ class CreateModifyProduct(BaseDialog):
         self.lay.addWidget(l_product_price)
 
         self.le_product_price = ExpandedLineEdit()
-        if product_data.get("product_price", "") != "":
+        if product_data.get("price", "") != "":
             product_price = f"{float(product_data['price']):.2f}"
         else: product_price = ""
         self.le_product_price.setText(product_price)
@@ -102,6 +102,8 @@ class CreateModifyProduct(BaseDialog):
         self.t_product_additions.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.t_product_additions.customContextMenuRequested.connect(self._show_addition_context_menu)
         self.t_product_additions.verticalHeader().setVisible(False)
+        additions = product_data.get("additions", [])
+        self.add_additions(additions)
         self.lay.addWidget(self.t_product_additions)
         self._update_additions_table_height()
 
@@ -139,6 +141,13 @@ class CreateModifyProduct(BaseDialog):
         self.t_product_additions.setItem(row, 1, price_addition)
 
         self._update_additions_table_height()
+
+    def add_additions(self, additions:list):
+        # Add additions to the table (normally when modify context menu is clicked)
+        if not additions: return
+
+        for addition in additions:
+            self.add_addition_row(addition["addition"], addition["price"])
 
     def _show_addition_context_menu(self, pos: QPoint):
         index = self.t_product_additions.indexAt(pos)
@@ -390,6 +399,8 @@ class OrdersWindow(BaseWindow):
         ])
         self.t_products.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.t_products.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.t_products.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.t_products.customContextMenuRequested.connect(self._show_products_table_context_menu)
         self.t_products.verticalHeader().setVisible(False)
         self.t_products.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.t_products.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
@@ -448,7 +459,9 @@ class OrdersWindow(BaseWindow):
 
             self.cb_category.setCurrentIndex(index)
 
-    def _add_product_to_products_table(self, product:str, price:float):
+        self.load_products_to_table()
+
+    def _add_product_to_products_table(self, product:str, price:float, additions:list):
         row = self.t_products.rowCount()
         self.t_products.insertRow(row)
 
@@ -457,7 +470,8 @@ class OrdersWindow(BaseWindow):
 
         # Set datas
         product_name.setData(Qt.ItemDataRole.UserRole, {
-            "price": price
+            "price": price,
+            "additions": additions
         })
 
         self.t_products.setItem(row, 0, product_name)
@@ -472,5 +486,66 @@ class OrdersWindow(BaseWindow):
         for product_item in products_list:
             self._add_product_to_products_table(
                 product_item["name"],
-                product_item["price"]
+                product_item["price"],
+                list(product_item["additions"])
             )
+
+    def _show_products_table_context_menu(self, pos: QPoint):
+        index = self.t_products.indexAt(pos)
+        row = index.row()
+        if row < 0:
+            return
+
+        context_menu = QMenu(self.t_products)
+        modify_action = context_menu.addAction(session.get("msg")["main_messages"]["modify"])
+        delete_action = context_menu.addAction(session.get("msg")["main_messages"]["delete"])
+
+        chosen_action = context_menu.exec(self.t_products.viewport().mapToGlobal(pos))
+
+        if chosen_action == modify_action:
+            name_item = self.t_products.item(row, 0)
+            if name_item is None:
+                return
+
+            product_name = name_item.text().strip()
+
+            price_item = self.t_products.item(row, 1)
+            if price_item is None:
+                return
+
+            price = price_item.text().strip()
+
+            payload = name_item.data(Qt.ItemDataRole.UserRole)
+            raw_additions = payload.get("additions", []) if isinstance(payload, dict) else []
+
+            # Additions
+            additions = []
+            for addition in raw_additions:
+                additions.append(addition)
+
+            product_data = {
+                "category": self.cb_category.currentText(),
+                "name": product_name,
+                "price": price,
+                "additions": additions
+            }
+
+            dialog = CreateModifyProduct(product_data=product_data)
+            dialog.final_product.connect(self._on_product_created)
+            dialog.exec()
+
+        if chosen_action == delete_action:
+            name_item = self.t_products.item(row, 0)
+            if name_item is None:
+                return
+
+            product_name = name_item.text().strip()
+
+            delete_product(self.cb_category.currentText(), product_name)
+
+            self.t_products.removeRow(row)
+
+            # If it's the last product remove the category
+            if self.t_products.rowCount() == 0:
+                index = self.cb_category.currentIndex()
+                self.cb_category.removeItem(index)

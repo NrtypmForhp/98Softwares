@@ -239,6 +239,27 @@ def delete_one(collection:str, p_query:dict | None = None):
             ) from exc
         raise
 
+# Function to count documents inside database
+def count_documents(collection:str, p_filter:dict) -> int:
+    filter_doc = p_filter if p_filter is not None else {}
+
+    db, is_local = _get_current_db()
+
+    if db is None:
+        raise RemoteDatabaseError("Connection to remote database failed!")
+
+    try:
+        col = db[collection]
+
+        documents = col.count_documents(filter_doc)
+        return documents
+    except PyMongoError as exc:
+        if not is_local:
+            raise RemoteDatabaseError(
+                f"Impossible to connect to remote database: {exc}"
+            ) from exc
+        raise
+
 # Function to ping mongodb (only for server hosted database)
 def ping_mongo(db_connections_string: str, timeout_ms: int = 3000) -> bool:
     client = MongoClient(db_connections_string, serverSelectionTimeoutMS=timeout_ms)
@@ -317,6 +338,11 @@ def insert_modify_product(product_data:dict) -> None:
         "category": product_data["category"],
         "name": product_data["name"]
     }
+
+    position = count_documents("orders_products", filter_doc)
+
+    product_data.update({"position": position})
+
     update_doc = {
         "$set": product_data
     }
@@ -334,8 +360,19 @@ def load_products(category:str) -> list:
         product_dict = {
             "name": product_item["name"],
             "price": product_item["price"],
-            "addition": product_item["additions"]
+            "additions": product_item["additions"]
         }
         products_list.append(product_dict)
 
     return products_list
+
+# Delete product
+def delete_product(category:str, product_name:str) -> None:
+    if not category or not product_name: return
+
+    filter_data = {
+        "category": category,
+        "name": product_name
+    }
+
+    delete_one("orders_products", filter_data)

@@ -9,3 +9,4 @@ cancel: Annulla
 warning: Attenzione
 delete: Elimina
 create-modify: Crea - Modifica
+modify: Modifica
