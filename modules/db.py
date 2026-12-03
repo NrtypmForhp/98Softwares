@@ -136,7 +136,7 @@ def find_one(collection:str, filter:dict | None = None, projection:dict | None =
         raise
 
 # Find all from database
-def find_all(collection:str, filter:dict | None = None, projection:dict | None = None):
+def find_all(collection:str, filter:dict | None = None, projection:dict | None = None, sort:tuple | None = None):
     query_filter = filter if filter is not None else {}
     query_projection = projection if projection is not None else {}
 
@@ -149,7 +149,10 @@ def find_all(collection:str, filter:dict | None = None, projection:dict | None =
         # If it's a local database
         if is_local:
             col = db[collection]
-            cursor = col.find(query_filter)
+            if sort is None:
+                cursor = col.find(query_filter)
+            else:
+                cursor = col.find(query_filter).sort(sort[0], sort[1])
             if query_projection:
                 return _apply_projection(list(cursor), query_projection)
             return cursor
@@ -157,8 +160,14 @@ def find_all(collection:str, filter:dict | None = None, projection:dict | None =
         else:
             col = db[collection]
             if query_projection:
-                return col.find(query_filter, query_projection)
-            return col.find(query_filter)
+                if sort is None:
+                    return col.find(query_filter, query_projection)
+                else:
+                    return col.find(query_filter, query_projection).sort(sort[0], sort[1])
+            if sort is None:
+                return col.find(query_filter)
+            else:
+                return col.find(query_filter).sort(sort[0], sort[1])
     except PyMongoError as exc:
         if not is_local:
             raise RemoteDatabaseError(
@@ -324,12 +333,13 @@ def write_settings(style:str, language:str, header:str, db_connection:str, defau
 # Load categories
 def load_categories() -> list[str]:
     categories = find_all("orders_products", {}, {"category": 1})
-    if categories is None: return []
+    if not categories: return []
 
     categories_list = []
-    for category in categories:
-        if category not in categories_list:
-            categories_list.append(category["category"])
+    for item in categories:
+        category_name = item.get("category")
+        if category_name and category_name not in categories_list:
+            categories_list.append(category_name)
     return categories_list
 
 # Insert or modify product
@@ -339,7 +349,7 @@ def insert_modify_product(product_data:dict) -> None:
         "name": product_data["name"]
     }
 
-    position = count_documents("orders_products", filter_doc)
+    position = count_documents("orders_products", {"category": product_data["category"]})
 
     product_data.update({"position": position})
 
@@ -352,7 +362,7 @@ def insert_modify_product(product_data:dict) -> None:
 def load_products(category:str) -> list:
     if not category: return []
 
-    products_loaded = find_all("orders_products", {"category": category}, {"_id": 0})
+    products_loaded = find_all("orders_products", {"category": category}, {"_id": 0}, ("position", 1))
 
     products_list = []
 
@@ -360,7 +370,8 @@ def load_products(category:str) -> list:
         product_dict = {
             "name": product_item["name"],
             "price": product_item["price"],
-            "additions": product_item["additions"]
+            "additions": product_item["additions"],
+            "position": product_item["position"]
         }
         products_list.append(product_dict)
 
@@ -376,3 +387,19 @@ def delete_product(category:str, product_name:str) -> None:
     }
 
     delete_one("orders_products", filter_data)
+
+# Reorder products
+def reorder_products(products_to_reorder:list[dict]) -> None:
+    if not products_to_reorder: return
+
+    for product in products_to_reorder:
+        filter_doc = {
+            "category": product["category"],
+            "name": product ["name"]
+        }
+        query = {
+            "$set": {
+                "position": product["position"]
+            }
+        }
+        update_one("orders_products", filter_doc, query)

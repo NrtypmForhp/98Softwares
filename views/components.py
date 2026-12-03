@@ -4,7 +4,7 @@
 # **********************************************
 
 from PySide6.QtWidgets import (QLabel, QPushButton, QSizePolicy, QLineEdit, QTextEdit, QFrame, QComboBox, QTableWidget,
-                                QDialog, QVBoxLayout, QHBoxLayout)
+                                QDialog, QVBoxLayout, QHBoxLayout, QAbstractItemView, QTableWidgetItem)
 from PySide6.QtCore import Qt, QSize, Signal
 from PySide6.QtGui import QMouseEvent
 
@@ -56,6 +56,73 @@ class ExpandedTableWidget(QTableWidget):
 
         # Enable expand to occupy all the space
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+
+class ReorderableTableWidget(QTableWidget):
+    rows_reordered = Signal()
+
+    def __init__(self, rows: int = 0, columns: int = 0, parent=None):
+        super().__init__(rows, columns, parent)
+
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+
+        self.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+
+        self.setDragEnabled(True)
+        self.setAcceptDrops(True)
+        self.setDropIndicatorShown(True)
+        self.setDragDropMode(QAbstractItemView.DragDropMode.DragDrop)
+        self.setDragDropOverwriteMode(False)
+
+    def dropEvent(self, event):
+        source_row = self.currentRow()
+        if source_row < 0:
+            event.ignore()
+            return
+
+        drop_pos = event.position().toPoint()
+        target_index = self.indexAt(drop_pos)
+        indicator = self.dropIndicatorPosition()
+
+        if target_index.isValid():
+            raw_target = target_index.row()
+            if indicator == QAbstractItemView.DropIndicatorPosition.BelowItem:
+                target_row = raw_target + 1
+            else:
+                target_row = raw_target + 1 if raw_target > source_row else raw_target
+        else:
+            target_row = self.rowCount()
+
+        if target_row > source_row:
+            target_row -= 1
+
+        max_row = max(0, self.rowCount() - 1)
+        target_row = max(0, min(target_row, max_row))
+
+        if target_row == source_row:
+            event.ignore()
+            return
+
+        row_data = []
+        for col in range(self.columnCount()):
+            item = self.item(source_row, col)
+            text = item.text() if item is not None else ""
+            user_data = item.data(Qt.ItemDataRole.UserRole) if item is not None else None
+            row_data.append((text, user_data))
+
+        self.removeRow(source_row)
+        self.insertRow(target_row)
+
+        for col, (text, user_data) in enumerate(row_data):
+            new_item = QTableWidgetItem(text)
+            if user_data is not None:
+                new_item.setData(Qt.ItemDataRole.UserRole, user_data)
+            self.setItem(target_row, col, new_item)
+
+        self.selectRow(target_row)
+        self.setCurrentCell(target_row, 0)
+        event.acceptProposedAction()
+        self.rows_reordered.emit()
 
 class NonScrollingComboBox(QComboBox):
     def __init__(self, parent=None):

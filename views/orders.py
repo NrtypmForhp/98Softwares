@@ -19,10 +19,10 @@ from views.base_dialog import BaseDialog
 from modules.session import session
 
 # Database import
-from modules.db import load_categories, insert_modify_product, load_products, delete_product
+from modules.db import load_categories, insert_modify_product, load_products, delete_product, reorder_products
 
 # Components import
-from views.components import WrappedLabel, NonScrollingComboBox, InputDialog, ExpandedLineEdit, ExpandedTableWidget
+from views.components import WrappedLabel, NonScrollingComboBox, ExpandedLineEdit, ReorderableTableWidget
 
 # Constants import
 from modules.constants import PICTURES_DIRECTORY
@@ -88,7 +88,7 @@ class CreateModifyProduct(BaseDialog):
         b_new_addition.clicked.connect(self.add_addition_row)
         self.lay.addWidget(b_new_addition, alignment=Qt.AlignmentFlag.AlignCenter)
 
-        self.t_product_additions = ExpandedTableWidget(0, 2)
+        self.t_product_additions = ReorderableTableWidget(0, 2)
         self.t_product_additions.setHorizontalHeaderLabels([
             session.get("msg")["orders_view"]["addition"],
             session.get("msg")["orders_view"]["product-price"]
@@ -392,7 +392,7 @@ class OrdersWindow(BaseWindow):
         f_products_lay.addSpacing(15)
 
         # Products table
-        self.t_products = ExpandedTableWidget(0, 2)
+        self.t_products = ReorderableTableWidget(0, 2)
         self.t_products.setHorizontalHeaderLabels([
             session.get("msg")["orders_view"]["product-name"],
             session.get("msg")["orders_view"]["product-price"]
@@ -401,6 +401,7 @@ class OrdersWindow(BaseWindow):
         self.t_products.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.t_products.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.t_products.customContextMenuRequested.connect(self._show_products_table_context_menu)
+        self.t_products.rows_reordered.connect(self._on_products_reordered)
         self.t_products.verticalHeader().setVisible(False)
         self.t_products.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.t_products.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
@@ -481,7 +482,11 @@ class OrdersWindow(BaseWindow):
         # Clear table
         self.t_products.setRowCount(0)
 
-        products_list = load_products(self.cb_category.currentText())
+        category = self.cb_category.currentText().strip()
+        if not category:
+            return
+
+        products_list = load_products(category)
 
         for product_item in products_list:
             self._add_product_to_products_table(
@@ -549,3 +554,33 @@ class OrdersWindow(BaseWindow):
             if self.t_products.rowCount() == 0:
                 index = self.cb_category.currentIndex()
                 self.cb_category.removeItem(index)
+
+            # Reorder products positions
+            self._on_products_reordered()
+
+    def _on_products_reordered(self):
+        category = self.cb_category.currentText().strip()
+        if not category:
+            return
+
+        items_to_reorder = []
+        for row in range(self.t_products.rowCount()):
+            name_item = self.t_products.item(row, 0)
+            if name_item is None:
+                continue
+
+            name = name_item.text().strip()
+            if not name:
+                continue
+
+            items_to_reorder.append({
+                "category": category,
+                "name": name,
+                "position": len(items_to_reorder),
+            })
+
+        if not items_to_reorder:
+            return
+
+        reorder_products(items_to_reorder)
+        self.load_products_to_table()
