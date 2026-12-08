@@ -3,7 +3,7 @@
 # ---------------- ORDERS VIEW -----------------
 # **********************************************
 
-from PySide6.QtWidgets import (QVBoxLayout, QHBoxLayout, QGridLayout, QFrame, QLabel, QLineEdit, QPushButton, QDialog, QMessageBox, QHeaderView, QTableWidgetItem,
+from PySide6.QtWidgets import (QVBoxLayout, QHBoxLayout, QGridLayout, QFrame, QLabel, QLineEdit, QPushButton, QMessageBox, QHeaderView, QTableWidgetItem,
                                 QAbstractItemView, QMenu)
 from PySide6.QtGui import QPixmap
 from PySide6.QtCore import Qt, QTimer, Signal, QPoint
@@ -22,7 +22,7 @@ from modules.session import session
 from modules.db import load_categories, insert_modify_product, load_products, delete_product, reorder_products
 
 # Components import
-from views.components import WrappedLabel, NonScrollingComboBox, ExpandedLineEdit, ReorderableTableWidget
+from views.components import WrappedLabel, NonScrollingComboBox, ExpandedLineEdit, ReorderableTableWidget, ExpandedTableWidget
 
 # Constants import
 from modules.constants import PICTURES_DIRECTORY
@@ -355,12 +355,10 @@ class OrdersWindow(BaseWindow):
 
         # ** Bottom Frame **
 
-        # Products (left side)
+        # ** Products (left side) **
         f_products = QFrame()
         f_products_lay = QVBoxLayout(f_products)
-        bottom_frame_lay.addWidget(f_products)
-
-        bottom_frame_lay.addStretch(1) # Absorbs the space to the rights of products frame
+        bottom_frame_lay.addWidget(f_products, stretch=5)
 
         # Category
         category_lay = QHBoxLayout()
@@ -402,6 +400,7 @@ class OrdersWindow(BaseWindow):
         self.t_products.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.t_products.customContextMenuRequested.connect(self._show_products_table_context_menu)
         self.t_products.rows_reordered.connect(self._on_products_reordered)
+        self.t_products.cellClicked.connect(self._on_product_clicked)
         self.t_products.verticalHeader().setVisible(False)
         self.t_products.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.t_products.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
@@ -409,6 +408,24 @@ class OrdersWindow(BaseWindow):
 
         # First products load
         self.load_products_to_table()
+
+        # ** Additions (center) **
+        f_additions = QFrame()
+        f_additions_lay = QVBoxLayout(f_additions)
+        bottom_frame_lay.addWidget(f_additions, stretch=5)
+
+        # Additions table
+        self.t_additions = ExpandedTableWidget(0, 2)
+        self.t_additions.setHorizontalHeaderLabels([
+            session.get("msg")["orders_view"]["addition"],
+            session.get("msg")["orders_view"]["product-price"]
+        ])
+        self.t_additions.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        self.t_additions.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.t_additions.verticalHeader().setVisible(False)
+        self.t_additions.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.t_additions.setSelectionMode(QAbstractItemView.SelectionMode.MultiSelection)
+        f_additions_lay.addWidget(self.t_additions, stretch=1)
 
     def table_button_minus(self): # Reduce the table number by 1
         table_number = self.le_customer_table.text()
@@ -477,6 +494,39 @@ class OrdersWindow(BaseWindow):
 
         self.t_products.setItem(row, 0, product_name)
         self.t_products.setItem(row, 1, price_item)
+
+    def _on_product_clicked(self, row:int, column:int = 0):
+        # Clear table
+        self.t_additions.setRowCount(0)
+
+        # Get additions
+        additions_item = self.t_products.item(row, 0)
+        if additions_item is None:
+            return
+
+        payload = additions_item.data(Qt.ItemDataRole.UserRole)
+        if not isinstance(payload, dict):
+            return
+
+        additions = payload.get("additions", [])
+        if not isinstance(additions, list):
+            return
+
+        for addition in additions:
+            row = self.t_additions.rowCount()
+            self.t_additions.insertRow(row)
+
+            addition_name = QTableWidgetItem(addition["addition"])
+            addition_price = QTableWidgetItem(f"+ {addition['price']:.2f}")
+            price_float = float(addition.get("price", 0.0))
+
+            # Set datas
+            addition_name.setData(Qt.ItemDataRole.UserRole, {
+                "price": price_float
+            })
+
+            self.t_additions.setItem(row, 0, addition_name)
+            self.t_additions.setItem(row, 1, addition_price)
 
     def load_products_to_table(self):
         # Clear table

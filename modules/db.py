@@ -346,15 +346,26 @@ def load_categories() -> list[str]:
 def insert_modify_product(product_data:dict) -> None:
     filter_doc = {
         "category": product_data["category"],
-        "name": product_data["name"]
+        "name": product_data["name"],
     }
 
-    position = count_documents("orders_products", {"category": product_data["category"]})
+    existing_products = find_all("orders_products", filter_doc, {"_id": 0, "position": 1})
+    existing = existing_products[0] if existing_products else None
 
-    product_data.update({"position": position})
+    data_to_save = dict(product_data)
+
+    if existing is not None and "position" in existing:
+        # Existing product (preserve actual position)
+        data_to_save["position"] = existing["position"]
+    else:
+        # New product (set new position)
+        data_to_save["position"] = count_documents(
+            "orders_products",
+            {"category": product_data["category"]},
+        )
 
     update_doc = {
-        "$set": product_data
+        "$set": data_to_save,
     }
     update_one("orders_products", filter_doc, update_doc, True)
 
