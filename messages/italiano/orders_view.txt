@@ -20,6 +20,7 @@ new-product: Nuovo prodotto
 create-modify-product: Crea o modifica prodotto
 product-category-description: Inserisci un nome per la categoria
 product-category: Categoria
+product-auto-order-category: Questa categoria verrà automaticamente selezionata nella stampa ordine
 product-name-description: Inserisci un nome per il prodotto
 product-name: Prodotto
 product-price-description: Inserisci il prezzo unitario del prodotto

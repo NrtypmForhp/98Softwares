@@ -20,6 +20,7 @@ new-product: New product
 create-modify-product: Create or modify product
 product-category-description: Insert category name
 product-category: Category
+product-auto-order-category: This category will be automatically selected when printing order
 product-name-description: Insert a name for the product
 product-name: Product
 product-price-description: Insert product unit price

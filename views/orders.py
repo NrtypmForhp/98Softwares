@@ -4,7 +4,7 @@
 # **********************************************
 
 from PySide6.QtWidgets import (QVBoxLayout, QHBoxLayout, QGridLayout, QFrame, QLabel, QLineEdit, QPushButton, QMessageBox, QHeaderView, QTableWidgetItem,
-                                QAbstractItemView, QMenu)
+                                QAbstractItemView, QMenu, QWidget, QCheckBox)
 from PySide6.QtGui import QPixmap
 from PySide6.QtCore import Qt, QTimer, Signal, QPoint
 import os
@@ -49,6 +49,12 @@ class CreateModifyProduct(BaseDialog):
         self.le_product_category.setPlaceholderText(session.get("msg")["orders_view"]["product-category"])
         self.le_product_category.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.lay.addWidget(self.le_product_category)
+
+        self.c_auto_order_category = QCheckBox()
+        auto_order_category = True if product_data.get("auto_order_category", "no") == "yes" else False
+        self.c_auto_order_category.setChecked(auto_order_category)
+        self.c_auto_order_category.setText(session.get("msg")["orders_view"]["product-auto-order-category"])
+        self.lay.addWidget(self.c_auto_order_category, alignment=Qt.AlignmentFlag.AlignCenter)
 
         self.lay.addSpacing(10)
 
@@ -172,6 +178,7 @@ class CreateModifyProduct(BaseDialog):
         product_category = self.le_product_category.text().upper().strip()
         product_name = self.le_product_name.text().upper().strip()
         product_price = self.le_product_price.text().replace(" ", "").replace(",", ".")
+        product_auto_order_category = "no" if self.c_auto_order_category.isChecked() == False else "yes"
 
         # Check category, name and price
 
@@ -245,7 +252,8 @@ class CreateModifyProduct(BaseDialog):
             "category": product_category,
             "name": product_name,
             "price": product_price_float,
-            "additions": additions
+            "additions": additions,
+            "auto_order_category": product_auto_order_category
         }
 
         insert_modify_product(product_data)
@@ -358,7 +366,7 @@ class OrdersWindow(BaseWindow):
         # ** Products (left side) **
         f_products = QFrame()
         f_products_lay = QVBoxLayout(f_products)
-        bottom_frame_lay.addWidget(f_products, stretch=5)
+        bottom_frame_lay.addWidget(f_products, stretch=4)
 
         # Category
         category_lay = QHBoxLayout()
@@ -412,7 +420,13 @@ class OrdersWindow(BaseWindow):
         # ** Additions (center) **
         f_additions = QFrame()
         f_additions_lay = QVBoxLayout(f_additions)
-        bottom_frame_lay.addWidget(f_additions, stretch=5)
+        bottom_frame_lay.addWidget(f_additions, stretch=2)
+
+        # Align top border to products table
+        top_offset_height = category_lay.sizeHint().height() + 15
+        top_spacer = QWidget()
+        top_spacer.setFixedHeight(top_offset_height)
+        f_additions_lay.addWidget(top_spacer)
 
         # Additions table
         self.t_additions = ExpandedTableWidget(0, 2)
@@ -426,6 +440,11 @@ class OrdersWindow(BaseWindow):
         self.t_additions.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.t_additions.setSelectionMode(QAbstractItemView.SelectionMode.MultiSelection)
         f_additions_lay.addWidget(self.t_additions, stretch=1)
+
+        # ** Receipt (right side) **
+        f_receipt = QFrame()
+        f_receipt_lay = QVBoxLayout(f_receipt)
+        bottom_frame_lay.addWidget(f_receipt, stretch=4)
 
     def table_button_minus(self): # Reduce the table number by 1
         table_number = self.le_customer_table.text()
@@ -458,9 +477,18 @@ class OrdersWindow(BaseWindow):
         self.le_customer_table.setText(str(int_table_number))
 
     def new_product_button(self): # Press on new product button
+        # Get auto order category
+        auto_order_category = "no"
+        sample_item = self.t_products.item(0, 0)
+        if sample_item is not None:
+            payload = sample_item.data(Qt.ItemDataRole.UserRole)
+            auto_order_category = payload["auto_order_category"]
+
         product_data = {
-            "category": self.cb_category.currentText()
+            "category": self.cb_category.currentText(),
+            "auto_order_category": auto_order_category
         }
+
         dialog = CreateModifyProduct(product_data=product_data)
         dialog.final_product.connect(self._on_product_created)
         dialog.exec()
@@ -478,8 +506,11 @@ class OrdersWindow(BaseWindow):
             self.cb_category.setCurrentIndex(index)
 
         self.load_products_to_table()
+        # Clear addition table
+        self.t_additions.setRowCount(0)
+        self.t_products.selectRow(-1)
 
-    def _add_product_to_products_table(self, product:str, price:float, additions:list):
+    def _add_product_to_products_table(self, product:str, price:float, additions:list, auto_order_category:str):
         row = self.t_products.rowCount()
         self.t_products.insertRow(row)
 
@@ -489,7 +520,8 @@ class OrdersWindow(BaseWindow):
         # Set datas
         product_name.setData(Qt.ItemDataRole.UserRole, {
             "price": price,
-            "additions": additions
+            "additions": additions,
+            "auto_order_category": auto_order_category
         })
 
         self.t_products.setItem(row, 0, product_name)
@@ -529,7 +561,7 @@ class OrdersWindow(BaseWindow):
             self.t_additions.setItem(row, 1, addition_price)
 
     def load_products_to_table(self):
-        # Clear table
+        # Clear tables
         self.t_products.setRowCount(0)
 
         category = self.cb_category.currentText().strip()
@@ -542,7 +574,8 @@ class OrdersWindow(BaseWindow):
             self._add_product_to_products_table(
                 product_item["name"],
                 product_item["price"],
-                list(product_item["additions"])
+                list(product_item["additions"]),
+                product_item["auto_order_category"]
             )
 
     def _show_products_table_context_menu(self, pos: QPoint):
@@ -578,11 +611,15 @@ class OrdersWindow(BaseWindow):
             for addition in raw_additions:
                 additions.append(addition)
 
+            # Auto order category
+            auto_order_category = payload.get("auto_order_category", "no")
+
             product_data = {
                 "category": self.cb_category.currentText(),
                 "name": product_name,
                 "price": price,
-                "additions": additions
+                "additions": additions,
+                "auto_order_category": auto_order_category
             }
 
             dialog = CreateModifyProduct(product_data=product_data)
@@ -604,6 +641,9 @@ class OrdersWindow(BaseWindow):
             if self.t_products.rowCount() == 0:
                 index = self.cb_category.currentIndex()
                 self.cb_category.removeItem(index)
+
+            # Clear additions table
+            self.t_additions.setRowCount(0)
 
             # Reorder products positions
             self._on_products_reordered()

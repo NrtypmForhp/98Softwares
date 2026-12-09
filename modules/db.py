@@ -228,6 +228,39 @@ def update_one(collection:str, p_filter:dict | None = None, p_query:dict | None 
             ) from exc
         raise
 
+# Update many into database
+def update_many(collection:str, p_filter:dict | None = None, p_query:dict | None = None, upsert:bool = False):
+    filter_doc = p_filter if p_filter is not None else {}
+    update_doc = p_query if p_query is not None else {}
+
+    db, is_local = _get_current_db()
+
+    if db is None:
+        raise RemoteDatabaseError("Connection to remote database failed!")
+
+    try:
+        col = db[collection]
+
+        if is_local and upsert:
+            if col.find_one(filter_doc) is None:
+                new_doc = dict(filter_doc)
+                if "$set" in update_doc and isinstance(update_doc["$set"], dict):
+                    new_doc.update(update_doc["$set"])
+                elif isinstance(update_doc, dict):
+                    new_doc.update(
+                        {k: v for k, v in update_doc.items() if not k.startswith("$")}
+                    )
+                return col.insert_one(new_doc)
+            return col.update_many(filter_doc, update_doc, upsert=False)
+
+        return col.update_many(filter_doc, update_doc, upsert=upsert)
+    except PyMongoError as exc:
+        if not is_local:
+            raise RemoteDatabaseError(
+                f"Impossible to connect to remote database: {exc}"
+            ) from exc
+        raise
+
 # Delete one from database
 def delete_one(collection:str, p_query:dict | None = None):
     query = p_query if p_query is not None else {}
@@ -342,6 +375,10 @@ def load_categories() -> list[str]:
             categories_list.append(category_name)
     return categories_list
 
+# Update auto order category
+def update_auto_order_category(category:str, auto_order_status:str) -> None:
+    update_many("orders_products", {"category": category}, {"auto_order_status": auto_order_status})
+
 # Insert or modify product
 def insert_modify_product(product_data:dict) -> None:
     filter_doc = {
@@ -369,6 +406,9 @@ def insert_modify_product(product_data:dict) -> None:
     }
     update_one("orders_products", filter_doc, update_doc, True)
 
+    # Update auto order category
+    update_many("orders_products", {"category": product_data["category"]}, {"$set": {"auto_order_status": product_data["auto_order_category"]}})
+
 # Load products
 def load_products(category:str) -> list:
     if not category: return []
@@ -382,7 +422,8 @@ def load_products(category:str) -> list:
             "name": product_item["name"],
             "price": product_item["price"],
             "additions": product_item["additions"],
-            "position": product_item["position"]
+            "position": product_item["position"],
+            "auto_order_category": product_item["auto_order_category"]
         }
         products_list.append(product_dict)
 
