@@ -22,8 +22,7 @@ class BaseWindow(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
 
         self.setWindowTitle(title)
-        self.setMinimumSize(900, 700)
-        self.resize(1200, 800)
+        self.setMinimumSize(1200, 800)
 
         try:
           self.setStyleSheet(import_style(session.get("settings")["style"], STYLES_DIRECTORY))

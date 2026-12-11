@@ -5,7 +5,7 @@
 
 from PySide6.QtWidgets import (QVBoxLayout, QHBoxLayout, QGridLayout, QFrame, QLabel, QLineEdit, QPushButton, QMessageBox, QHeaderView, QTableWidgetItem,
                                 QAbstractItemView, QMenu, QWidget, QCheckBox)
-from PySide6.QtGui import QPixmap
+from PySide6.QtGui import QPixmap, QColor
 from PySide6.QtCore import Qt, QTimer, Signal, QPoint
 import os
 
@@ -366,7 +366,7 @@ class OrdersWindow(BaseWindow):
         # ** Products (left side) **
         f_products = QFrame()
         f_products_lay = QVBoxLayout(f_products)
-        bottom_frame_lay.addWidget(f_products, stretch=4)
+        bottom_frame_lay.addWidget(f_products, stretch=3)
 
         # Category
         category_lay = QHBoxLayout()
@@ -403,7 +403,9 @@ class OrdersWindow(BaseWindow):
             session.get("msg")["orders_view"]["product-name"],
             session.get("msg")["orders_view"]["product-price"]
         ])
-        self.t_products.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        header = self.t_products.horizontalHeader()
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         self.t_products.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.t_products.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.t_products.customContextMenuRequested.connect(self._show_products_table_context_menu)
@@ -420,7 +422,7 @@ class OrdersWindow(BaseWindow):
         # ** Additions (center) **
         f_additions = QFrame()
         f_additions_lay = QVBoxLayout(f_additions)
-        bottom_frame_lay.addWidget(f_additions, stretch=2)
+        bottom_frame_lay.addWidget(f_additions, stretch=3)
 
         # Align top border to products table
         top_offset_height = category_lay.sizeHint().height() + 15
@@ -434,7 +436,9 @@ class OrdersWindow(BaseWindow):
             session.get("msg")["orders_view"]["addition"],
             session.get("msg")["orders_view"]["product-price"]
         ])
-        self.t_additions.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        header = self.t_additions.horizontalHeader()
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         self.t_additions.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.t_additions.verticalHeader().setVisible(False)
         self.t_additions.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -443,8 +447,47 @@ class OrdersWindow(BaseWindow):
 
         # ** Receipt (right side) **
         f_receipt = QFrame()
-        f_receipt_lay = QVBoxLayout(f_receipt)
+        f_receipts_lay = QVBoxLayout(f_receipt)
         bottom_frame_lay.addWidget(f_receipt, stretch=4)
+
+        # Receipts info
+        receipts_info_lay = QHBoxLayout()
+        receipts_info_lay.setSpacing(5)
+        receipts_info_lay.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+        self.l_receipts_info = WrappedLabel(text=f"{session.get('msg')['orders_view']['receipt-info']}: 0/1")
+        receipts_info_lay.addWidget(self.l_receipts_info)
+
+        b_close_receipts = QPushButton(session.get("msg")["orders_view"]["cash-register-closure"])
+        b_close_receipts.setAccessibleName("b_red")
+        receipts_info_lay.addWidget(b_close_receipts)
+
+        receipts_info_lay.addSpacing(10)
+
+        b_statistics = QPushButton(session.get("msg")["orders_view"]["receipts-statistics"])
+        b_statistics.setAccessibleName("b_main")
+        receipts_info_lay.addWidget(b_statistics)
+
+        f_receipts_lay.addLayout(receipts_info_lay)
+
+        f_receipts_lay.addSpacing(15)
+
+        # Receipts table
+        self.t_receipts = ExpandedTableWidget(0, 3)
+        self.t_receipts.setHorizontalHeaderLabels([
+            session.get("msg")["orders_view"]["product-name"],
+            session.get("msg")["orders_view"]["product-quantity"],
+            session.get("msg")["orders_view"]["product-total-price"]
+        ])
+        header = self.t_receipts.horizontalHeader()
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        self.t_receipts.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.t_receipts.verticalHeader().setVisible(False)
+        self.t_receipts.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.t_receipts.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        f_receipts_lay.addWidget(self.t_receipts, stretch=1)
 
     def table_button_minus(self): # Reduce the table number by 1
         table_number = self.le_customer_table.text()
@@ -674,3 +717,25 @@ class OrdersWindow(BaseWindow):
 
         reorder_products(items_to_reorder)
         self.load_products_to_table()
+
+    def _get_receipts_total_row_style(self) -> tuple[QColor, QColor]:
+        settings = session.get("settings") or {}
+        style_mode = str(settings.get("style", "dark")).strip().lower()
+
+        # Dark style
+        if style_mode == "dark":
+            return QColor("rgba(253, 222, 85, 0.25)"), QColor("rgb(255, 255, 85)")
+
+        # Light style
+        elif style_mode == "light":
+            return QColor("rgba(10, 10, 10, 0.15)"), QColor("rgb(10, 10, 10)")
+
+        else:
+            return QColor("rgba(253, 222, 85, 0.25)"), QColor("rgb(255, 255, 85)")
+
+    def _refresh_receipt_total_row(self) -> None:
+        row_count = self.t_receipts.rowCount()
+
+        # If rows is 1 or 0 clear the table
+        if row_count < 2:
+            self.t_receipts.setRowCount(0)

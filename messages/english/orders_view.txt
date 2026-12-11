@@ -34,3 +34,8 @@ product-name-warning: Product name cannot be empty!
 product-price-warning: Product price it's not correct!
 addition-name-warning: Addition description cannot be empty!
 addition-price-warning: Addition price it's not correct!
+receipt-info: Receipt number
+cash-register-closure: Closure
+receipts-statistics: Statistics
+product-quantity: Quantity
+product-total-price: Total price
