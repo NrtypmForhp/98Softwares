@@ -5,7 +5,7 @@
 
 from PySide6.QtWidgets import (QVBoxLayout, QHBoxLayout, QGridLayout, QFrame, QLabel, QLineEdit, QPushButton, QMessageBox, QHeaderView, QTableWidgetItem,
                                 QAbstractItemView, QMenu, QWidget, QCheckBox)
-from PySide6.QtGui import QPixmap, QColor
+from PySide6.QtGui import QPixmap, QColor, QBrush, QFont
 from PySide6.QtCore import Qt, QTimer, Signal, QPoint
 import os
 
@@ -488,6 +488,7 @@ class OrdersWindow(BaseWindow):
         self.t_receipts.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.t_receipts.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         f_receipts_lay.addWidget(self.t_receipts, stretch=1)
+        self._refresh_receipt_total_row() # Set default total price
 
     def table_button_minus(self): # Reduce the table number by 1
         table_number = self.le_customer_table.text()
@@ -724,18 +725,56 @@ class OrdersWindow(BaseWindow):
 
         # Dark style
         if style_mode == "dark":
-            return QColor("rgba(253, 222, 85, 0.25)"), QColor("rgb(255, 255, 85)")
+            return QColor(253, 222, 85, 64), QColor(255, 255, 85)
 
         # Light style
         elif style_mode == "light":
-            return QColor("rgba(10, 10, 10, 0.15)"), QColor("rgb(10, 10, 10)")
+            return QColor(10, 10, 10, 38), QColor(10, 10, 10)
 
+        # Default dark style
         else:
-            return QColor("rgba(253, 222, 85, 0.25)"), QColor("rgb(255, 255, 85)")
+            return QColor(253, 222, 85, 64), QColor(255, 255, 85)
 
     def _refresh_receipt_total_row(self) -> None:
         row_count = self.t_receipts.rowCount()
 
-        # If rows is 1 or 0 clear the table
-        if row_count < 2:
-            self.t_receipts.setRowCount(0)
+        # If rows is more than 0 remove the last row
+        if row_count > 0:
+            self.t_receipts.removeRow(row_count - 1)
+
+        # Calculate grand total
+        grand_total = 0.0
+
+        if row_count - 1 > 0:
+            for row in range(row_count - 1):
+                price_item = self.t_receipts.item(row, 2)
+                if price_item is not None:
+                    item_price = float(price_item.text().replace(",", "."))
+                    grand_total += item_price
+
+        # Set default labels
+        total_label = QTableWidgetItem(session.get("msg")["orders_view"]["product-total-price"])
+        total_price_label = QTableWidgetItem(f"{grand_total:.2f}")
+
+        # Get last row (total row)
+        total_row = self.t_receipts.rowCount()
+
+        # Add total row
+        self.t_receipts.insertRow(total_row)
+        self.t_receipts.setSpan(total_row, 0, 1, 2)
+
+        # Set total row color
+        bg_color, fg_color = self._get_receipts_total_row_style()
+        bg_brush = QBrush(bg_color)
+        fg_brush = QBrush(fg_color)
+        bold_font = QFont()
+        bold_font.setBold(True)
+
+        for item in (total_label, total_price_label):
+            item.setBackground(bg_brush)
+            item.setForeground(fg_brush)
+            item.setFont(bold_font)
+
+        # Set total
+        self.t_receipts.setItem(total_row, 0, total_label)
+        self.t_receipts.setItem(total_row, 2, total_price_label)
