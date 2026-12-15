@@ -265,6 +265,9 @@ class OrdersWindow(BaseWindow):
     def __init__(self):
         super().__init__(title=session.get("msg")["orders_view"]["title"])
 
+        # Global variables
+        self.actual_product_table_selected_row = -1
+
         # Set main layout
         self.lay = self.content_layout
 
@@ -411,6 +414,7 @@ class OrdersWindow(BaseWindow):
         self.t_products.customContextMenuRequested.connect(self._show_products_table_context_menu)
         self.t_products.rows_reordered.connect(self._on_products_reordered)
         self.t_products.cellClicked.connect(self._on_product_clicked)
+        self.t_products.cellDoubleClicked.connect(self._on_product_double_clicked)
         self.t_products.verticalHeader().setVisible(False)
         self.t_products.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.t_products.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
@@ -572,7 +576,10 @@ class OrdersWindow(BaseWindow):
         self.t_products.setItem(row, 1, price_item)
 
     def _on_product_clicked(self, row:int, column:int = 0):
-        # Clear table
+        # Stop function if product is already selected
+        if self.actual_product_table_selected_row == row: return
+
+        # Clear additions table
         self.t_additions.setRowCount(0)
 
         # Get additions
@@ -589,8 +596,8 @@ class OrdersWindow(BaseWindow):
             return
 
         for addition in additions:
-            row = self.t_additions.rowCount()
-            self.t_additions.insertRow(row)
+            addition_row = self.t_additions.rowCount()
+            self.t_additions.insertRow(addition_row)
 
             addition_name = QTableWidgetItem(addition["addition"])
             addition_price = QTableWidgetItem(f"+ {addition['price']:.2f}")
@@ -601,8 +608,11 @@ class OrdersWindow(BaseWindow):
                 "price": price_float
             })
 
-            self.t_additions.setItem(row, 0, addition_name)
-            self.t_additions.setItem(row, 1, addition_price)
+            self.t_additions.setItem(addition_row, 0, addition_name)
+            self.t_additions.setItem(addition_row, 1, addition_price)
+
+        # Set global actual selected row variable
+        self.actual_product_table_selected_row = row
 
     def load_products_to_table(self):
         # Clear tables
@@ -778,3 +788,114 @@ class OrdersWindow(BaseWindow):
         # Set total
         self.t_receipts.setItem(total_row, 0, total_label)
         self.t_receipts.setItem(total_row, 2, total_price_label)
+
+    def _on_product_double_clicked(self, row:int, column:int = 0) -> None:
+        # Get product name
+        product_name_item = self.t_products.item(row, 0)
+        product_name = product_name_item.text() if product_name_item is not None else ""
+
+        # Get product unit price
+        unit_price_item = self.t_products.item(row, 1)
+        unit_price = float(unit_price_item.text()) if unit_price_item is not None else 0.0
+
+        # Get product additions and add to unit price if needed
+        additions = []
+        if self.t_additions.rowCount() > 0:
+            for addition_row in range(self.t_additions.rowCount()):
+                addition_name_item = self.t_additions.item(addition_row, 0)
+
+                # Check if row is selected
+                is_row_selected = addition_name_item is not None and addition_name_item.isSelected()
+                if not is_row_selected: continue
+
+                addition_name = addition_name_item.text() if addition_name_item is not None else ""
+
+                payload = addition_name_item.data(Qt.ItemDataRole.UserRole) if addition_name_item is not None else {}
+                price = float(payload.get("price", "0"))
+
+                unit_price += price
+
+                additions.append({
+                    "addition": addition_name,
+                    "price": price
+                })
+
+        # Set item data
+        item_data = {
+            "product": product_name,
+            "price": unit_price,
+            "additions": additions
+        }
+
+        self._add_item_to_receipt_table(1, item_data)
+
+    def _format_receipt_product_label(self, item_data: dict) -> str:
+        product_name = str(item_data.get("product", "")).strip()
+        additions = item_data.get("additions") or []
+
+        if not additions:
+            return product_name
+
+        lines = [product_name]
+        for add in additions:
+            add_name = str(add.get("addition", "")).strip()
+            if add_name:
+                lines.append(f"• {add_name} (+{float(add.get('price', 0.0)):.2f})")
+
+        return "\n".join(lines)
+
+    def _apply_receipt_row_height(self, row: int, label_text: str) -> None:
+        line_count = max(1, label_text.count("\n") + 1)
+        fm = self.t_receipts.fontMetrics()
+        line_height = fm.lineSpacing()
+        vertical_padding = 12
+        row_height = max(
+            self.t_receipts.verticalHeader().defaultSectionSize(),
+            line_count * line_height + vertical_padding,
+        )
+        self.t_receipts.setRowHeight(row, row_height)
+
+    def _add_item_to_receipt_table(self, quantity: float, item_data:dict) -> None:
+        # Check if item is already present on table
+        for row in range(self.t_receipts.rowCount() - 1):
+            receipt_table_item = self.t_receipts.item(row, 0)
+            payload = receipt_table_item.data(Qt.ItemDataRole.UserRole) if receipt_table_item is not None else {}
+
+            if payload == item_data:
+                quantity_item = self.t_receipts.item(row, 1)
+                item_quantity = float(quantity_item.text()) if quantity_item is not None else 0.0
+
+                total_quantity = item_quantity + quantity
+                total_price = float(payload["price"]) * total_quantity
+
+                # Set new quantity and price
+                quantity_text = QTableWidgetItem(f"{total_quantity:g}")
+                price_text = QTableWidgetItem(f"{total_price:.2f}")
+                self.t_receipts.setItem(row, 1, quantity_text)
+                self.t_receipts.setItem(row, 2, price_text)
+
+                self._refresh_receipt_total_row()
+                return
+
+        # If item is not present on table
+        row = self.t_receipts.rowCount() - 1
+        self.t_receipts.insertRow(row)
+        total_price = float(item_data["price"]) * quantity
+
+        formatted_label = self._format_receipt_product_label(item_data)
+        product_text = QTableWidgetItem(formatted_label)
+        product_text.setTextAlignment(
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+        )
+        quantity_text = QTableWidgetItem(f"{quantity:g}")
+        price_text = QTableWidgetItem(f"{total_price:.2f}")
+
+        # Set row data
+        product_text.setData(Qt.ItemDataRole.UserRole, item_data)
+
+        self.t_receipts.setItem(row, 0, product_text)
+        self.t_receipts.setItem(row, 1, quantity_text)
+        self.t_receipts.setItem(row, 2, price_text)
+
+        self._apply_receipt_row_height(row, formatted_label)
+        self._refresh_receipt_total_row()

@@ -4,7 +4,7 @@
 # **********************************************
 
 from PySide6.QtWidgets import (QLabel, QPushButton, QSizePolicy, QLineEdit, QTextEdit, QFrame, QComboBox, QTableWidget,
-                                QDialog, QVBoxLayout, QHBoxLayout, QAbstractItemView, QTableWidgetItem)
+                                QDialog, QVBoxLayout, QHBoxLayout, QAbstractItemView, QTableWidgetItem, QHeaderView)
 from PySide6.QtCore import Qt, QSize, Signal
 from PySide6.QtGui import QMouseEvent
 
@@ -57,13 +57,22 @@ class ExpandedTableWidget(QTableWidget):
         # Enable expand to occupy all the space
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
 
+        # Enable word wrap
+        self.setWordWrap(True)
+        self.verticalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+
 class ReorderableTableWidget(QTableWidget):
     rows_reordered = Signal()
 
     def __init__(self, rows: int = 0, columns: int = 0, parent=None):
         super().__init__(rows, columns, parent)
 
+        # Enable expand to occupy all the space
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+
+        # Enable word wrap
+        self.setWordWrap(True)
+        self.verticalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
 
         self.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
