@@ -39,3 +39,4 @@ cash-register-closure: Closure
 receipts-statistics: Statistics
 product-quantity: Quantity
 product-total-price: Total price
+add-specific-quantity: Add specific quantity
