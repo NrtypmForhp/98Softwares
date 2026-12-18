@@ -21,7 +21,6 @@ class BaseDialog(QDialog):
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
 
         self.setWindowTitle(title)
-        self.setMinimumSize(900, 700)
 
         try:
           self.setStyleSheet(import_style(session.get("settings")["style"], STYLES_DIRECTORY))

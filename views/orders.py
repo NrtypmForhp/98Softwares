@@ -34,13 +34,15 @@ class CreateModifyProduct(BaseDialog):
     def __init__(self, product_data:dict={}, parent=None):
         super().__init__(title=session.get("msg")["orders_view"]["create-modify-product"])
 
+        self.setMinimumSize(900, 700)
+
         # Define max additions
         self.max_additions = 10
 
         # Set main layout
         self.lay = self.content_layout
 
-        l_category = WrappedLabel(text=f'{session.get("msg")["orders_view"]["product-category-description"]}')
+        l_category = WrappedLabel(text=session.get("msg")["orders_view"]["product-category-description"])
         l_category.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.lay.addWidget(l_category)
 
@@ -258,6 +260,85 @@ class CreateModifyProduct(BaseDialog):
 
         insert_modify_product(product_data)
         self.final_product.emit(product_data)
+        self.close()
+
+# ** Insert specific quantity **
+class InsertSpecificQuantityWindow(BaseDialog):
+    final_response = Signal(dict)
+
+    def __init__(self, item_data:dict = {}, parent=None):
+        super().__init__(title=session.get("msg")["orders_view"]["add-specific-quantity"])
+
+        self.setMinimumSize(350, 200)
+        self.resize(350, 200)
+
+        self.item_data = item_data
+
+        # Set main layout
+        self.lay = self.content_layout
+
+        l_quantity_description = WrappedLabel(text=session.get("msg")["orders_view"]["insert-specific-quantity-description"])
+        l_quantity_description.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.lay.addWidget(l_quantity_description)
+
+        self.le_quantity = ExpandedLineEdit()
+        self.le_quantity.setPlaceholderText(session.get("msg")["orders_view"]["product-quantity"])
+        self.le_quantity.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.lay.addWidget(self.le_quantity)
+
+        self.lay.addSpacing(10)
+
+        buttons_lay = QHBoxLayout()
+        buttons_lay.setSpacing(5)
+        buttons_lay.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+        b_confirm = QPushButton(session.get("msg")["main_messages"]["confirm"])
+        b_confirm.setAccessibleName("b_main")
+        b_confirm.clicked.connect(self.confirm_quantity)
+        buttons_lay.addWidget(b_confirm)
+
+        b_cancel = QPushButton(session.get("msg")["main_messages"]["cancel"])
+        b_cancel.setAccessibleName("b_red")
+        b_cancel.clicked.connect(self.close)
+        buttons_lay.addWidget(b_cancel)
+
+        self.lay.addLayout(buttons_lay)
+
+        self.lay.addStretch()
+
+        self.le_quantity.setFocus()
+
+    def confirm_quantity(self):
+        quantity = self.le_quantity.text().replace(" ", "").replace(",", ".")
+
+        # Check quantity
+        if quantity == "":
+            error_msg = QMessageBox(self)
+            error_msg.setWindowTitle(session.get("msg")["errors"]["error"])
+            error_msg.setText(session.get("msg")["orders_view"]["insert-specific-quantity-error"])
+            error_msg.exec()
+            return
+
+        try:
+            quantity_float = float(quantity)
+        except ValueError:
+            error_msg = QMessageBox(self)
+            error_msg.setWindowTitle(session.get("msg")["errors"]["error"])
+            error_msg.setText(session.get("msg")["orders_view"]["insert-specific-quantity-error"])
+            error_msg.exec()
+            return
+
+        if quantity_float == 0:
+            error_msg = QMessageBox(self)
+            error_msg.setWindowTitle(session.get("msg")["errors"]["error"])
+            error_msg.setText(session.get("msg")["orders_view"]["insert-specific-quantity-error"])
+            error_msg.exec()
+            return
+
+        quantity_data = self.item_data.copy()
+        quantity_data["quantity"] = quantity_float
+
+        self.final_response.emit(quantity_data)
         self.close()
 
 # ** Main Window **
@@ -645,6 +726,9 @@ class OrdersWindow(BaseWindow):
         if row < 0:
             return
 
+        # Load addition (like left click)
+        self._on_product_clicked(row)
+
         context_menu = QMenu(self.t_products)
         modify_action = context_menu.addAction(session.get("msg")["main_messages"]["modify"])
         add_specific_quantity = context_menu.addAction(session.get("msg")["orders_view"]["add-specific-quantity"])
@@ -692,6 +776,54 @@ class OrdersWindow(BaseWindow):
             name_item = self.t_products.item(row, 0)
             if name_item is None:
                 return
+
+            payload = name_item.data(Qt.ItemDataRole.UserRole) if name_item is not None else {}
+
+            product_name = name_item.text()
+
+            auto_order_category = payload.get("auto_order_category", "no")
+
+            # Get product unit price
+            unit_price_item = self.t_products.item(row, 1)
+            unit_price = float(unit_price_item.text()) if unit_price_item is not None else 0.0
+
+            # Set unit price plus additions
+            unit_price_plus_additions = unit_price
+
+            # Get product additions and add to unit price if needed
+            additions = []
+            if self.t_additions.rowCount() > 0:
+                for addition_row in range(self.t_additions.rowCount()):
+                    addition_name_item = self.t_additions.item(addition_row, 0)
+
+                    # Check if row is selected
+                    is_row_selected = addition_name_item is not None and addition_name_item.isSelected()
+                    if not is_row_selected: continue
+
+                    addition_name = addition_name_item.text() if addition_name_item is not None else ""
+
+                    addition_payload = addition_name_item.data(Qt.ItemDataRole.UserRole) if addition_name_item is not None else {}
+                    price = float(addition_payload.get("price", "0"))
+
+                    unit_price_plus_additions += price
+
+                    additions.append({
+                        "addition": addition_name,
+                        "price": price
+                    })
+
+            # Set item data
+            item_data = {
+                "product": product_name,
+                "unit_price": unit_price,
+                "unit_price_plus_additions": unit_price_plus_additions,
+                "auto_order_category": auto_order_category,
+                "additions": additions
+            }
+
+            dialog = InsertSpecificQuantityWindow(item_data)
+            dialog.final_response.connect(self._insert_specific_quantity_response)
+            dialog.exec()
 
         if chosen_action == delete_action:
             name_item = self.t_products.item(row, 0)
@@ -888,6 +1020,13 @@ class OrdersWindow(BaseWindow):
                 item_quantity = float(quantity_item.text()) if quantity_item is not None else 0.0
 
                 total_quantity = item_quantity + quantity
+
+                # If quantity is less or equal than 0 remove row from receipt table
+                if total_quantity <= 0:
+                    self.t_receipts.removeRow(row)
+                    self._refresh_receipt_total_row()
+                    return
+
                 total_price = float(payload["unit_price_plus_additions"]) * total_quantity
 
                 # Set new quantity and price
@@ -900,6 +1039,8 @@ class OrdersWindow(BaseWindow):
                 return
 
         # If item is not present on table
+        if quantity <= 0: return
+
         row = self.t_receipts.rowCount() - 1
         self.t_receipts.insertRow(row)
 
@@ -962,3 +1103,12 @@ class OrdersWindow(BaseWindow):
         self.t_receipts.removeRow(row)
 
         self._refresh_receipt_total_row()
+
+    def _insert_specific_quantity_response(self, item_data:dict) -> None:
+        # Parse item data
+        new_item_data = item_data.copy()
+
+        quantity = float(new_item_data["quantity"])
+        new_item_data.pop("quantity")
+
+        self._add_item_to_receipt_table(quantity, new_item_data)
