@@ -348,6 +348,10 @@ class OrdersWindow(BaseWindow):
 
         # Global variables
         self.actual_product_table_selected_row = -1
+        self.current_receipt_info = {
+            "receipt_number": 0,
+            "receipts_progressive_number": 1
+        }
 
         # Set main layout
         self.lay = self.content_layout
@@ -540,7 +544,7 @@ class OrdersWindow(BaseWindow):
         receipts_info_lay.setSpacing(5)
         receipts_info_lay.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
-        self.l_receipts_info = WrappedLabel(text=f"{session.get('msg')['orders_view']['receipt-info']}: 0/1")
+        self.l_receipts_info = WrappedLabel(text=f"{session.get('msg')['orders_view']['receipt-info']}: {self.current_receipt_info['receipt_number']}/{self.current_receipt_info['receipts_progressive_number']}")
         receipts_info_lay.addWidget(self.l_receipts_info)
 
         b_close_receipts = QPushButton(session.get("msg")["orders_view"]["cash-register-closure"])
@@ -773,53 +777,7 @@ class OrdersWindow(BaseWindow):
             dialog.exec()
 
         if chosen_action == add_specific_quantity:
-            name_item = self.t_products.item(row, 0)
-            if name_item is None:
-                return
-
-            payload = name_item.data(Qt.ItemDataRole.UserRole) if name_item is not None else {}
-
-            product_name = name_item.text()
-
-            auto_order_category = payload.get("auto_order_category", "no")
-
-            # Get product unit price
-            unit_price_item = self.t_products.item(row, 1)
-            unit_price = float(unit_price_item.text()) if unit_price_item is not None else 0.0
-
-            # Set unit price plus additions
-            unit_price_plus_additions = unit_price
-
-            # Get product additions and add to unit price if needed
-            additions = []
-            if self.t_additions.rowCount() > 0:
-                for addition_row in range(self.t_additions.rowCount()):
-                    addition_name_item = self.t_additions.item(addition_row, 0)
-
-                    # Check if row is selected
-                    is_row_selected = addition_name_item is not None and addition_name_item.isSelected()
-                    if not is_row_selected: continue
-
-                    addition_name = addition_name_item.text() if addition_name_item is not None else ""
-
-                    addition_payload = addition_name_item.data(Qt.ItemDataRole.UserRole) if addition_name_item is not None else {}
-                    price = float(addition_payload.get("price", "0"))
-
-                    unit_price_plus_additions += price
-
-                    additions.append({
-                        "addition": addition_name,
-                        "price": price
-                    })
-
-            # Set item data
-            item_data = {
-                "product": product_name,
-                "unit_price": unit_price,
-                "unit_price_plus_additions": unit_price_plus_additions,
-                "auto_order_category": auto_order_category,
-                "additions": additions
-            }
+            item_data = self._get_item_data(row)
 
             dialog = InsertSpecificQuantityWindow(item_data)
             dialog.final_response.connect(self._insert_specific_quantity_response)
@@ -934,7 +892,7 @@ class OrdersWindow(BaseWindow):
         self.t_receipts.setItem(total_row, 0, total_label)
         self.t_receipts.setItem(total_row, 2, total_price_label)
 
-    def _on_product_double_clicked(self, row:int, column:int = 0) -> None:
+    def _get_item_data(self, row:int) -> dict:
         # Get product name and auto order category
         product_name_item = self.t_products.item(row, 0)
         product_name = product_name_item.text() if product_name_item is not None else ""
@@ -980,6 +938,11 @@ class OrdersWindow(BaseWindow):
             "auto_order_category": auto_order_category,
             "additions": additions
         }
+
+        return item_data
+
+    def _on_product_double_clicked(self, row:int, column:int = 0) -> None:
+        item_data = self._get_item_data(row)
 
         self._add_item_to_receipt_table(1, item_data)
 
@@ -1070,28 +1033,8 @@ class OrdersWindow(BaseWindow):
 
         product_item = self.t_receipts.item(row, 0)
 
-        # Get quantity
-        quantity_item = self.t_receipts.item(row, 1)
-        quantity = float(quantity_item.text()) if quantity_item is not None else 0.0
-
-        # If quantity is less or equal than 1 remove the row
-        if quantity <= 1:
-            self.t_receipts.removeRow(row)
-            self._refresh_receipt_total_row()
-            return
-
-        quantity -= 1
-
-        payload = product_item.data(Qt.ItemDataRole.UserRole) if product_item is not None else {}
-        unit_price_plus_additions = float(payload.get("unit_price_plus_additions", "0.0"))
-
-        quantity_widget_item = QTableWidgetItem(f"{quantity:g}")
-        total_price = QTableWidgetItem(f"{quantity * unit_price_plus_additions:.2f}")
-
-        self.t_receipts.setItem(row, 1, quantity_widget_item)
-        self.t_receipts.setItem(row, 2, total_price)
-
-        self._refresh_receipt_total_row()
+        item_data = product_item.data(Qt.ItemDataRole.UserRole) if product_item is not None else {}
+        self._add_item_to_receipt_table(-1, item_data)
 
     def _remove_row_from_receipt_table(self, pos: QPoint) -> None:
         index = self.t_receipts.indexAt(pos)
