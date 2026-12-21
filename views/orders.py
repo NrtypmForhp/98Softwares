@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (QVBoxLayout, QHBoxLayout, QGridLayout, QFrame, QL
 from PySide6.QtGui import QPixmap, QColor, QBrush, QFont
 from PySide6.QtCore import Qt, QTimer, Signal, QPoint
 import os
+from datetime import datetime
 
 # Base window import
 from views.base_window import BaseWindow
@@ -425,6 +426,7 @@ class OrdersWindow(BaseWindow):
 
         b_save_receipt = QPushButton(session.get("msg")["orders_view"]["save-receipt"])
         b_save_receipt.setAccessibleName("b_main")
+        b_save_receipt.clicked.connect(self._get_receipt_data)
         f_print_save_receipt_lay.addWidget(b_save_receipt)
 
         b_reprint_receipt = QPushButton(session.get("msg")["orders_view"]["reprint-receipt"])
@@ -1055,3 +1057,55 @@ class OrdersWindow(BaseWindow):
         new_item_data.pop("quantity")
 
         self._add_item_to_receipt_table(quantity, new_item_data)
+
+    def _get_receipt_data(self) -> dict:
+        # Check if receipt table has lines
+        if self.t_receipts.rowCount() <= 1:
+            return {}
+
+        # Get customer and table number
+        customer = self.le_customer_name.text().strip().title()
+        table = -1
+        try:
+            table = int(self.le_customer_table.text().replace(" ", "").replace(",", "").replace(".", ""))
+        except ValueError:
+            pass
+
+        date_now = datetime.now()
+        date = date_now.strftime("%d/%m/%Y")
+        numeric_date = int(date_now.strftime("%Y%m%d"))
+        time = date_now.strftime("%H:%M:%S")
+        numeric_time = int(date_now.strftime("%H%M%S"))
+
+        # Get receipt products
+        products = []
+        for row in range(self.t_receipts.rowCount() - 1):
+            item = self.t_receipts.item(row, 0)
+            quantity_item = self.t_receipts.item(row, 1)
+            total_price_item = self.t_receipts.item(row, 2)
+
+            quantity = float(quantity_item.text()) if quantity_item is not None else 0.0
+            total_price = float(total_price_item.text()) if total_price_item is not None else 0.0
+
+            item_data = item.data(Qt.ItemDataRole.UserRole) if item is not None else {}
+            if item_data:
+                item_data["quantity"] = quantity
+                item_data["total_price"] = total_price
+
+                products.append(item_data)
+
+        # Get receipt grand total
+        grand_total_item = self.t_receipts.item(self.t_receipts.rowCount() - 1, 2)
+        grand_total = float(grand_total_item.text()) if grand_total_item is not None else 0.0
+
+        receipt_data = {
+            "date": date,
+            "numeric_date": numeric_date,
+            "time": time,
+            "numeric_time": numeric_time,
+            "customer": customer,
+            "table": table,
+            "products": products,
+            "grand_total": grand_total
+        }
+        return receipt_data
