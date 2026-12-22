@@ -426,7 +426,7 @@ class OrdersWindow(BaseWindow):
 
         b_save_receipt = QPushButton(session.get("msg")["orders_view"]["save-receipt"])
         b_save_receipt.setAccessibleName("b_main")
-        b_save_receipt.clicked.connect(self._get_receipt_data)
+        b_save_receipt.clicked.connect(self.save_receipt)
         f_print_save_receipt_lay.addWidget(b_save_receipt)
 
         b_reprint_receipt = QPushButton(session.get("msg")["orders_view"]["reprint-receipt"])
@@ -1030,7 +1030,7 @@ class OrdersWindow(BaseWindow):
         self._refresh_receipt_total_row()
 
     def _remove_one_item_from_receipt_table(self, row:int, column:int = 0) -> None:
-        if row < 0 or row == self.t_receipts.rowCount():
+        if row < 0 or row == self.t_receipts.rowCount() - 1:
             return
 
         product_item = self.t_receipts.item(row, 0)
@@ -1042,7 +1042,7 @@ class OrdersWindow(BaseWindow):
         index = self.t_receipts.indexAt(pos)
         row = index.row()
 
-        if row < 0 or row == self.t_receipts.rowCount():
+        if row < 0 or row == self.t_receipts.rowCount() - 1:
             return
 
         self.t_receipts.removeRow(row)
@@ -1058,8 +1058,16 @@ class OrdersWindow(BaseWindow):
 
         self._add_item_to_receipt_table(quantity, new_item_data)
 
+    def _clear_receipt_fields(self) -> None:
+        self.t_receipts.setRowCount(0)
+
+        self._refresh_receipt_total_row()
+
+        self.le_customer_name.setText("")
+        self.le_customer_table.setText("-1")
+
     def _get_receipt_data(self) -> dict:
-        # Check if receipt table has lines
+        # Check if receipt table is empty
         if self.t_receipts.rowCount() <= 1:
             return {}
 
@@ -1109,3 +1117,11 @@ class OrdersWindow(BaseWindow):
             "grand_total": grand_total
         }
         return receipt_data
+
+    def save_receipt(self) -> None:
+        # Check if receipt table is empty
+        if self.t_receipts.rowCount() <= 1: return
+
+        receipt_data = self._get_receipt_data()
+
+        self._clear_receipt_fields()

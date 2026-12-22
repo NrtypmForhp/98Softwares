@@ -387,7 +387,8 @@ def insert_modify_product(product_data:dict) -> None:
     }
 
     existing_products = find_all("orders_products", filter_doc, {"_id": 0, "position": 1})
-    existing = existing_products[0] if existing_products else None
+    existing_list = list(existing_products) if existing_products is not None else []
+    existing = existing_list[0] if existing_list else None
 
     data_to_save = dict(product_data)
 
