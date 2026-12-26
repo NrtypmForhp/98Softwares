@@ -3,8 +3,6 @@
 # --------------- DATABASE MODULE --------------
 # **********************************************
 
-from PySide6.QtWidgets import QMessageBox
-
 # ** Local databases **
 from mongita import MongitaClientDisk
 import os
@@ -18,6 +16,9 @@ from modules.session import session
 
 # Constants import
 from modules.constants import DATABASE_DIRECTORY
+
+# Other imports
+from typing import Any
 
 # ** Database functions **
 
@@ -104,10 +105,26 @@ def _apply_projection(docs: list[dict], projection: dict) -> list[dict]:
         result.append(filtered)
     return result
 
+# Normalize sort for find_one function
+def _normalize_sort(sort: tuple | list | None) -> list[tuple[str, int]]:
+    if not sort:
+        return []
+    # Single case: ("_id", -1)
+    if (
+        isinstance(sort, tuple)
+        and len(sort) == 2
+        and isinstance(sort[0], str)
+        and isinstance(sort[1], int)
+    ):
+        return [(sort[0], sort[1])]
+    # List/tuple couple case: [("_id", -1), ("name", 1)]
+    return [(field, direction) for field, direction in sort]
+
 # Find one from database
-def find_one(collection:str, filter:dict | None = None, projection:dict | None = None):
+def find_one(collection:str, filter:dict | None = None, projection:dict | None = None, sort:tuple | None = None):
     query_filter = filter if filter is not None else {}
     query_projection = projection if projection is not None else {}
+    sort_spec = _normalize_sort(sort)
 
     db, is_local = _get_current_db()
 
@@ -115,19 +132,28 @@ def find_one(collection:str, filter:dict | None = None, projection:dict | None =
         raise RemoteDatabaseError("Connection to remote database failed!")
 
     try:
+        col = db[collection]
         # If it's a local database
         if is_local:
-            col = db[collection]
-            doc = col.find_one(query_filter)
+            if sort_spec:
+                cursor = col.find(query_filter)
+                cursor = cursor.sort(sort_spec)
+                doc = next(iter(cursor.limit(1)), None)
+            else:
+                doc = col.find_one(query_filter)
+
             if doc is not None and query_projection:
                 return _apply_projection([doc], query_projection)[0]
             return doc
         # If it's a server hosted database
         else:
-            col = db[collection]
+            kwargs: dict[str, Any] = {}
             if query_projection:
-                return col.find_one(query_filter, query_projection)
-            return col.find_one(query_filter)
+                kwargs["projection"] = query_projection
+            if sort_spec:
+                kwargs["sort"] = sort_spec
+
+            return col.find_one(query_filter, **kwargs)
     except PyMongoError as exc:
         if not is_local:
             raise RemoteDatabaseError(
@@ -146,9 +172,9 @@ def find_all(collection:str, filter:dict | None = None, projection:dict | None =
         raise RemoteDatabaseError("Connection to remote database failed!")
 
     try:
+        col = db[collection]
         # If it's a local database
         if is_local:
-            col = db[collection]
             if sort is None:
                 cursor = col.find(query_filter)
             else:
@@ -158,7 +184,6 @@ def find_all(collection:str, filter:dict | None = None, projection:dict | None =
             return cursor
         # If it's a server hosted database
         else:
-            col = db[collection]
             if query_projection:
                 if sort is None:
                     return col.find(query_filter, query_projection)
@@ -456,3 +481,77 @@ def reorder_products(products_to_reorder:list[dict]) -> None:
             }
         }
         update_one("orders_products", filter_doc, query)
+
+# Get receipts count
+def get_receipts_count() -> list[int]:
+    # Get last collection
+    last_receipt = find_one("orders_receipts_count", {}, {"_id": 0}, ("_id", -1))
+
+    if last_receipt == None: # If not exists, return default receipts
+        return [0, 1]
+
+    if last_receipt["closed"] == "yes": # If last time the close button was pressed
+        return [0, int(last_receipt["progressive_receipts_number"]) + 1]
+
+    return [last_receipt["receipt_number"], last_receipt["progressive_receipts_number"]]
+
+# Save receipt
+def save_receipt(receipt_data:dict) -> None:
+    insert_one("orders_receipts", receipt_data)
+    update_one(
+        "orders_receipts_count",
+        {"progressive_receipts_number": int(receipt_data["progressive_receipts_number"])},
+        {
+            "$set": {
+                "closed": "no",
+                "receipt_number": int(receipt_data["receipt_number"]),
+                "progressive_receipts_number": int(receipt_data["progressive_receipts_number"])
+            }
+        },
+        True
+    )
+
+# Cash closing
+def cash_closing() -> list[int]:
+    receipts_count = get_receipts_count()
+
+    # If there isn't receipts block the function
+    if receipts_count[0] == 0: return receipts_count
+
+    print(receipts_count)
+
+    update_one(
+        "orders_receipts_count",
+        {"progressive_receipts_number": receipts_count[1]},
+        {
+            "$set": {
+                "closed": "yes",
+                "receipt_number": receipts_count[0],
+                "progressive_receipts_number": receipts_count[1]
+            }
+        }
+    )
+    return [0, receipts_count[1] + 1]
+
+# Get total shift
+def get_total_shift() -> dict:
+    receipts_count = get_receipts_count()
+
+    if receipts_count[0] == 0:
+        return {
+            "grand_total": 0.0,
+            "receipt_number": receipts_count[0],
+            "progressive_receipts_number": receipts_count[1]
+        }
+
+    receipts = find_all("orders_receipts", {"progressive_receipts_number": receipts_count[1]}, {"_id": 0, "grand_total": 1})
+
+    grand_total = 0.0
+    for receipt in receipts:
+        grand_total += float(receipt["grand_total"])
+
+    return {
+        "grand_total": grand_total,
+        "receipt_number": receipts_count[0],
+        "progressive_receipts_number": receipts_count[1]
+    }

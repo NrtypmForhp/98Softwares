@@ -37,3 +37,7 @@ product-total-price: Total price
 add-specific-quantity: Add specific quantity
 insert-specific-quantity-description: Enter the numeric value to add (use a negative number to remove)
 insert-specific-quantity-error: Quantity inserted must be a number and can't be 0!
+struck-receipts: Struck receipts
+no-receipt-found: No receipt found!
+grand-total: Grand total
+average-revenue: Average revenue

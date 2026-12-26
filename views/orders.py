@@ -20,7 +20,8 @@ from views.base_dialog import BaseDialog
 from modules.session import session
 
 # Database import
-from modules.db import load_categories, insert_modify_product, load_products, delete_product, reorder_products
+from modules.db import (load_categories, insert_modify_product, load_products, delete_product, reorder_products, get_receipts_count, save_receipt, cash_closing,
+    get_total_shift)
 
 # Components import
 from views.components import WrappedLabel, NonScrollingComboBox, ExpandedLineEdit, ReorderableTableWidget, ExpandedTableWidget
@@ -349,10 +350,6 @@ class OrdersWindow(BaseWindow):
 
         # Global variables
         self.actual_product_table_selected_row = -1
-        self.current_receipt_info = {
-            "receipt_number": 0,
-            "receipts_progressive_number": 1
-        }
 
         # Set main layout
         self.lay = self.content_layout
@@ -546,17 +543,20 @@ class OrdersWindow(BaseWindow):
         receipts_info_lay.setSpacing(5)
         receipts_info_lay.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
-        self.l_receipts_info = WrappedLabel(text=f"{session.get('msg')['orders_view']['receipt-info']}: {self.current_receipt_info['receipt_number']}/{self.current_receipt_info['receipts_progressive_number']}")
+        receipts_count = get_receipts_count()
+        self.l_receipts_info = WrappedLabel(text=f"{session.get('msg')['orders_view']['receipt-info']}: {receipts_count[0]}/{receipts_count[1]}")
         receipts_info_lay.addWidget(self.l_receipts_info)
 
-        b_close_receipts = QPushButton(session.get("msg")["orders_view"]["cash-register-closure"])
-        b_close_receipts.setAccessibleName("b_red")
-        receipts_info_lay.addWidget(b_close_receipts)
+        b_close_cash = QPushButton(session.get("msg")["orders_view"]["cash-register-closure"])
+        b_close_cash.setAccessibleName("b_red")
+        b_close_cash.clicked.connect(self.close_cash)
+        receipts_info_lay.addWidget(b_close_cash)
 
         receipts_info_lay.addSpacing(10)
 
         b_statistics = QPushButton(session.get("msg")["orders_view"]["receipts-statistics"])
         b_statistics.setAccessibleName("b_main")
+        b_statistics.clicked.connect(self.total_shift)
         receipts_info_lay.addWidget(b_statistics)
 
         f_receipts_lay.addLayout(receipts_info_lay)
@@ -1106,6 +1106,10 @@ class OrdersWindow(BaseWindow):
         grand_total_item = self.t_receipts.item(self.t_receipts.rowCount() - 1, 2)
         grand_total = float(grand_total_item.text()) if grand_total_item is not None else 0.0
 
+        receipts_count = get_receipts_count()
+        receipt_number = int(receipts_count[0]) + 1
+        progressive_receipts_number = int(receipts_count[1])
+
         receipt_data = {
             "date": date,
             "numeric_date": numeric_date,
@@ -1114,7 +1118,9 @@ class OrdersWindow(BaseWindow):
             "customer": customer,
             "table": table,
             "products": products,
-            "grand_total": grand_total
+            "grand_total": grand_total,
+            "receipt_number": receipt_number,
+            "progressive_receipts_number": progressive_receipts_number
         }
         return receipt_data
 
@@ -1123,5 +1129,36 @@ class OrdersWindow(BaseWindow):
         if self.t_receipts.rowCount() <= 1: return
 
         receipt_data = self._get_receipt_data()
+        save_receipt(receipt_data)
+
+        self.l_receipts_info.setText(f"{session.get('msg')['orders_view']['receipt-info']}: {receipt_data['receipt_number']}/{receipt_data['progressive_receipts_number']}")
 
         self._clear_receipt_fields()
+
+    def close_cash(self) -> None:
+        receipts_count = cash_closing()
+
+        self.l_receipts_info.setText(f"{session.get('msg')['orders_view']['receipt-info']}: {receipts_count[0]}/{receipts_count[1]}")
+
+    def total_shift(self) -> None:
+        response = get_total_shift()
+
+        self.l_receipts_info.setText(f"{session.get('msg')['orders_view']['receipt-info']}: {response['receipt_number']}/{response['progressive_receipts_number']}")
+
+        if response["grand_total"] == 0.0:
+            message = f"""
+{session.get('msg')['orders_view']['struck-receipts']}: {response['receipt_number']}\n
+{session.get('msg')['orders_view']['no-receipt-found']}
+"""
+        else:
+            average_revenue = response["grand_total"] / response["receipt_number"]
+            message = f"""
+{session.get('msg')['orders_view']['struck-receipts']}: {response['receipt_number']}\n
+{session.get('msg')['orders_view']['grand-total']}: {response['grand_total']:.2f}
+{session.get('msg')['orders_view']['average-revenue']}: {average_revenue:.2f}
+"""
+
+        statistics_msg = QMessageBox(self)
+        statistics_msg.setWindowTitle(session.get("msg")["orders_view"]["receipts-statistics"])
+        statistics_msg.setText(message)
+        statistics_msg.exec()

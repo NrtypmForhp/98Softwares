@@ -37,3 +37,7 @@ product-total-price: Prezzo totale
 add-specific-quantity: Aggiungi quantità specifica
 insert-specific-quantity-description: Inserisci il valore numerico da aggiungere (usa un numero negativo per togliere)
 insert-specific-quantity-error: La quantità inserita deve essere un numero e non può essere 0!
+struck-receipts: Scontrini battuti
+no-receipt-found: Nessun scontrino trovato!
+grand-total: Totale complessivo
+average-revenue: Media incasso
