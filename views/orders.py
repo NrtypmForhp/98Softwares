@@ -29,6 +29,9 @@ from views.components import WrappedLabel, NonScrollingComboBox, ExpandedLineEdi
 # Constants import
 from modules.constants import PICTURES_DIRECTORY
 
+# Modules import
+from modules.main import sanitize_thermal_text, get_line_width_for_thermal_printing, center_thermal_block, format_item_lines
+
 # ** Create or modify product
 class CreateModifyProduct(BaseDialog):
     final_product = Signal(dict)
@@ -419,6 +422,7 @@ class OrdersWindow(BaseWindow):
 
         b_print_receipt = QPushButton(session.get("msg")["orders_view"]["print-receipt"])
         b_print_receipt.setAccessibleName("b_main")
+        b_print_receipt.clicked.connect(self.print_receipt)
         f_print_save_receipt_lay.addWidget(b_print_receipt)
 
         b_save_receipt = QPushButton(session.get("msg")["orders_view"]["save-receipt"])
@@ -1124,6 +1128,65 @@ class OrdersWindow(BaseWindow):
         }
         return receipt_data
 
+    # Format text for printing receipt
+    def _format_receipt_text_for_thermal_printing(self, receipt_data:dict, printer:str = "default_printer") -> str:
+        settings = session.get("settings") or {}
+        paper_width = settings.get(f"{printer}_paper_width", 57)
+        line_width = get_line_width_for_thermal_printing(paper_width)
+        divider_line = "-" * line_width
+
+        receipt_text = ""
+
+        # Set header text
+        raw_header = settings.get("header", "")
+        centered_header = center_thermal_block(
+            raw_header,
+            width=line_width,
+            sanitize_fn=sanitize_thermal_text
+        )
+
+        header_section = f"{centered_header}\n{divider_line}\n\n" if centered_header else f"{divider_line}\n\n"
+        receipt_text += header_section
+
+        # Receipt number
+        raw_receipt_number = f"""{session.get('msg')['orders_view']['receipt-info']}: {receipt_data['receipt_number']}/{receipt_data['progressive_receipts_number']}
+{receipt_data['date']} - {receipt_data['time']}"""
+        centered_receipt_number = center_thermal_block(
+            raw_receipt_number,
+            width=line_width,
+            sanitize_fn=sanitize_thermal_text
+        )
+        receipt_number_section = f"{centered_receipt_number}\n{divider_line}\n\n" if centered_receipt_number else f"{divider_line}\n\n"
+        receipt_text += receipt_number_section
+
+        # Customer data
+        raw_customer_data = ""
+        if receipt_data["customer"]:
+            raw_customer_data += f"{session.get('msg')['orders_view']['customer-name']}: {receipt_data['customer']}"
+        if receipt_data["table"] != -1:
+            if raw_customer_data: raw_customer_data += "\n"
+            raw_customer_data += f"{session.get('msg')['orders_view']['customer-table-number']}: {receipt_data['table']}"
+        if raw_customer_data:
+            centered_customer_data = center_thermal_block(
+                raw_customer_data,
+                width=line_width,
+                sanitize_fn=sanitize_thermal_text
+            )
+            customer_data_section = f"{centered_customer_data}\n{divider_line}\n\n" if centered_customer_data else f"{divider_line}\n\n"
+            receipt_text += customer_data_section
+
+        # Products
+        for product in receipt_data["products"]:
+            product_name = product["product"]
+            price = product["total_price"]
+            quantity = product["quantity"]
+            additions = product["additions"]
+
+            product_str = format_item_lines(product_name, price, quantity, additions, line_width)
+            receipt_text += f"{product_str}\n\n"
+
+        return receipt_text
+
     def save_receipt(self) -> None:
         # Check if receipt table is empty
         if self.t_receipts.rowCount() <= 1: return
@@ -1134,6 +1197,17 @@ class OrdersWindow(BaseWindow):
         self.l_receipts_info.setText(f"{session.get('msg')['orders_view']['receipt-info']}: {receipt_data['receipt_number']}/{receipt_data['progressive_receipts_number']}")
 
         self._clear_receipt_fields()
+
+    def print_receipt(self) -> None:
+        # Check if receipt table is empty
+        if self.t_receipts.rowCount() <= 1: return
+
+        receipt_data = self._get_receipt_data()
+        #save_receipt(receipt_data)
+
+        receipt_text = self._format_receipt_text_for_thermal_printing(receipt_data)
+
+        print(receipt_text)
 
     def close_cash(self) -> None:
         receipts_count = cash_closing()
