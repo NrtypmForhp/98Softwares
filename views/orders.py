@@ -31,6 +31,7 @@ from modules.constants import PICTURES_DIRECTORY
 
 # Modules import
 from modules.main import sanitize_thermal_text, get_line_width_for_thermal_printing, center_thermal_block, format_item_lines
+from modules.printing import print_receipt
 
 # ** Create or modify product
 class CreateModifyProduct(BaseDialog):
@@ -1145,7 +1146,7 @@ class OrdersWindow(BaseWindow):
             sanitize_fn=sanitize_thermal_text
         )
 
-        header_section = f"{centered_header}\n{divider_line}\n\n" if centered_header else f"{divider_line}\n\n"
+        header_section = f"{centered_header}\n{divider_line}\n" if centered_header else f"{divider_line}\n"
         receipt_text += header_section
 
         # Receipt number
@@ -1156,7 +1157,7 @@ class OrdersWindow(BaseWindow):
             width=line_width,
             sanitize_fn=sanitize_thermal_text
         )
-        receipt_number_section = f"{centered_receipt_number}\n{divider_line}\n\n" if centered_receipt_number else f"{divider_line}\n\n"
+        receipt_number_section = f"{centered_receipt_number}\n{divider_line}\n" if centered_receipt_number else f"{divider_line}\n"
         receipt_text += receipt_number_section
 
         # Customer data
@@ -1172,7 +1173,7 @@ class OrdersWindow(BaseWindow):
                 width=line_width,
                 sanitize_fn=sanitize_thermal_text
             )
-            customer_data_section = f"{centered_customer_data}\n{divider_line}\n\n" if centered_customer_data else f"{divider_line}\n\n"
+            customer_data_section = f"{centered_customer_data}\n{divider_line}\n" if centered_customer_data else f"{divider_line}\n"
             receipt_text += customer_data_section
 
         # Products
@@ -1184,6 +1185,12 @@ class OrdersWindow(BaseWindow):
 
             product_str = format_item_lines(product_name, price, quantity, additions, line_width)
             receipt_text += f"{product_str}\n\n"
+
+        receipt_text += f"{divider_line}\n"
+
+        # Grand total
+        grand_total_section = format_item_lines(str(session.get('msg')['orders_view']['grand-total']).upper(), receipt_data["grand_total"], width=line_width)
+        receipt_text += f"{grand_total_section}"
 
         return receipt_text
 
@@ -1207,7 +1214,7 @@ class OrdersWindow(BaseWindow):
 
         receipt_text = self._format_receipt_text_for_thermal_printing(receipt_data)
 
-        print(receipt_text)
+        print_receipt(receipt_text)
 
     def close_cash(self) -> None:
         receipts_count = cash_closing()

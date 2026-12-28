@@ -378,10 +378,10 @@ def write_settings(style:str, language:str, header:str, db_connection:str, defau
         "db_connection": db_connection,
         "default_printer": default_printer,
         "default_printer_paper_width": default_printer_paper_width,
-        "default_printer_autocut": "yes" if default_printer_autocut == True else "no",
+        "default_printer_autocut": "yes" if default_printer_autocut else "no",
         "default_orders_printer": default_orders_printer,
         "default_orders_printer_paper_width": default_orders_printer_paper_width,
-        "default_orders_printer_autocut": "yes" if default_orders_printer_autocut == True else "no",
+        "default_orders_printer_autocut": "yes" if default_orders_printer_autocut else "no",
     }
 
     settings_collection.replace_one({}, query, upsert=True)

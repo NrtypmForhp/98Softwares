@@ -87,9 +87,9 @@ def center_thermal_block(text: str, width: int, sanitize_fn=None) -> str:
     return "\n".join(centered_lines)
 
 # Format item text for thermal printing
-def format_item_lines(name:str, price:float, quantity:float | int = 1, additions:list[str] | None = None, width: int = 32) -> str:
+def format_item_lines(name:str, price:float, quantity:float | int = 0, additions:list[str] | None = None, width: int = 32) -> str:
     clean_name = sanitize_thermal_text(name)
-    quantity_str = f"{quantity:g}x "
+    quantity_str = f"{quantity:g}x " if quantity != 0 else ""
     left_title = f"{quantity_str}{clean_name}"
 
     price_str = f"{price:.2f}".strip()
