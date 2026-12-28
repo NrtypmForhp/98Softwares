@@ -22,7 +22,7 @@ from views.orders import OrdersWindow
 from modules.threads_manager import threads_manager, CallableThread
 
 # Database and files import
-from modules.db import load_settings, ping_mongo
+from modules.db import load_settings, ping_mongo, get_receipt_data_for_reprint_receipt_window
 from modules.files_handle import load_messages
 
 if __name__ == "__main__":
@@ -56,6 +56,10 @@ if __name__ == "__main__":
     threads_manager.register_thread(
         "db_ping",
         lambda conn_str, timeout=3000: CallableThread(ping_mongo, conn_str, timeout_ms=timeout)
+    )
+    threads_manager.register_thread(
+        "reprint_receipt",
+        lambda receipt_number: CallableThread(get_receipt_data_for_reprint_receipt_window, receipt_number)
     )
 
     windows_manager.open_window("main_window")

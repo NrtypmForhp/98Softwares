@@ -555,3 +555,23 @@ def get_total_shift() -> dict:
         "receipt_number": receipts_count[0],
         "progressive_receipts_number": receipts_count[1]
     }
+
+# Get receipt data for reprint receipt window
+def get_receipt_data_for_reprint_receipt_window(receipt_number:str) -> dict:
+    # Check receipt number
+    normalized_receipt_number = receipt_number.replace(" ", "")
+    receipt_number_list = normalized_receipt_number.split("/")
+
+    if len(receipt_number_list) != 2: return {}
+
+    try:
+        receipt = int(receipt_number_list[0])
+        progressive_receipt_number = int(receipt_number_list[1])
+    except ValueError: return {}
+
+    # Get receipt
+    receipt_data = find_one("orders_receipts", {"receipt_number": receipt, "progressive_receipts_number": progressive_receipt_number})
+
+    if receipt_data == None: return {}
+
+    return dict(receipt_data)

@@ -32,6 +32,7 @@ from modules.constants import PICTURES_DIRECTORY
 # Modules import
 from modules.main import sanitize_thermal_text, get_line_width_for_thermal_printing, center_thermal_block, format_item_lines
 from modules.printing import print_receipt
+from modules.threads_manager import threads_manager
 
 # ** Create or modify product
 class CreateModifyProduct(BaseDialog):
@@ -347,6 +348,111 @@ class InsertSpecificQuantityWindow(BaseDialog):
         self.final_response.emit(quantity_data)
         self.close()
 
+# ** Reprint Receipt Window **
+class ReprintReceiptWindow(BaseDialog):
+    def __init__(self, receipt_number:str, parent=None):
+        super().__init__(title=session.get("msg")["orders_view"]["reprint-receipt"])
+
+        self.setMinimumSize(500, 300)
+        self.resize(500, 300)
+
+        # Set main layout
+        self.lay = self.content_layout
+
+        l_reprint_receipt_description = WrappedLabel(text=session.get("msg")["orders_view"]["reprint-receipt-description"])
+        l_reprint_receipt_description.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.lay.addWidget(l_reprint_receipt_description)
+
+        self.lay.addSpacing(5)
+
+        self.le_receipt_number = ExpandedLineEdit()
+        self.le_receipt_number.setPlaceholderText(session.get("msg")["orders_view"]["receipt-info"])
+        self.le_receipt_number.setText(receipt_number)
+        self.le_receipt_number.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.lay.addWidget(self.le_receipt_number)
+
+        # Timer for line edit text changed
+        self._receipt_debounce_timer = QTimer(self)
+        self._receipt_debounce_timer.setSingleShot(True)
+        self._receipt_debounce_timer.setInterval(1000)
+        self._receipt_debounce_timer.timeout.connect(self._get_receipt_info)
+        self.le_receipt_number.textChanged.connect(self._on_receipt_text_changed)
+
+        self.lay.addSpacing(10)
+
+        # Receipt info
+        self.l_receipt_not_found = WrappedLabel(text=session.get("msg")["orders_view"]["reprint-receipt-not-found"])
+        self.l_receipt_not_found.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.lay.addWidget(self.l_receipt_not_found)
+
+        self.l_receipt_products = WrappedLabel(text=session.get("msg")["orders_view"]["reprint-receipt-products"])
+        self.l_receipt_products.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.lay.addWidget(self.l_receipt_products)
+
+        self.lay.addSpacing(5)
+
+        self.t_receipt = ExpandedTableWidget(0, 3)
+        self.t_receipt.setHorizontalHeaderLabels([
+            session.get("msg")["orders_view"]["product-name"],
+            session.get("msg")["orders_view"]["product-quantity"],
+            session.get("msg")["orders_view"]["product-total-price"]
+        ])
+        header = self.t_receipt.horizontalHeader()
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        self.t_receipt.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.t_receipt.verticalHeader().setVisible(False)
+        self.t_receipt.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.t_receipt.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+
+        self.lay.addWidget(self.t_receipt)
+
+        buttons_lay = QHBoxLayout()
+        buttons_lay.setSpacing(5)
+
+        b_reprint = QPushButton(session.get("msg")["orders_view"]["reprint-receipt"])
+        b_reprint.setAccessibleName("b_main")
+        buttons_lay.addWidget(b_reprint, alignment=Qt.AlignmentFlag.AlignCenter)
+
+        b_close = QPushButton(session.get("msg")["main_messages"]["close"])
+        b_close.setAccessibleName("b_red")
+        b_close.clicked.connect(self.close)
+        buttons_lay.addWidget(b_close, alignment=Qt.AlignmentFlag.AlignCenter)
+
+        self.lay.addLayout(buttons_lay)
+
+        self.lay.addStretch()
+
+        self._get_receipt_info()
+
+    def _on_receipt_text_changed(self, text: str):
+        cleaned = text.strip()
+        if not cleaned:
+            self._receipt_debounce_timer.stop()
+            return
+        self._receipt_debounce_timer.start()
+
+    def _get_receipt_info(self):
+        receipt_number = self.le_receipt_number.text()
+        threads_manager.start_thread(
+            "reprint_receipt",
+            receipt_number,
+            replace_if_running=True,
+            on_success=self._on_receipt_loaded
+        )
+
+    def _on_receipt_loaded(self, receipt_data:dict) -> None:
+        if not receipt_data:
+            self.l_receipt_not_found.show()
+            self.l_receipt_products.hide()
+            self.t_receipt.hide()
+            return
+
+        self.l_receipt_not_found.hide()
+        self.l_receipt_products.show()
+        self.t_receipt.show()
+
 # ** Main Window **
 class OrdersWindow(BaseWindow):
     def __init__(self):
@@ -433,6 +539,7 @@ class OrdersWindow(BaseWindow):
 
         b_reprint_receipt = QPushButton(session.get("msg")["orders_view"]["reprint-receipt"])
         b_reprint_receipt.setAccessibleName("b_main")
+        b_reprint_receipt.clicked.connect(self._open_reprint_receipt_dialog)
         f_print_save_receipt_lay.addWidget(b_reprint_receipt)
 
         f_print_save_receipt_lay.addStretch() # Push widgets to the top
@@ -1202,7 +1309,6 @@ class OrdersWindow(BaseWindow):
         save_receipt(receipt_data)
 
         self.l_receipts_info.setText(f"{session.get('msg')['orders_view']['receipt-info']}: {receipt_data['receipt_number']}/{receipt_data['progressive_receipts_number']}")
-
         self._clear_receipt_fields()
 
     def print_receipt(self) -> None:
@@ -1210,11 +1316,13 @@ class OrdersWindow(BaseWindow):
         if self.t_receipts.rowCount() <= 1: return
 
         receipt_data = self._get_receipt_data()
-        #save_receipt(receipt_data)
+        save_receipt(receipt_data)
 
         receipt_text = self._format_receipt_text_for_thermal_printing(receipt_data)
-
         print_receipt(receipt_text)
+
+        self.l_receipts_info.setText(f"{session.get('msg')['orders_view']['receipt-info']}: {receipt_data['receipt_number']}/{receipt_data['progressive_receipts_number']}")
+        self._clear_receipt_fields()
 
     def close_cash(self) -> None:
         receipts_count = cash_closing()
@@ -1243,3 +1351,8 @@ class OrdersWindow(BaseWindow):
         statistics_msg.setWindowTitle(session.get("msg")["orders_view"]["receipts-statistics"])
         statistics_msg.setText(message)
         statistics_msg.exec()
+
+    def _open_reprint_receipt_dialog(self):
+        receipt_number = get_receipts_count()
+        dialog = ReprintReceiptWindow(f"{receipt_number[0]}/{receipt_number[1]}")
+        dialog.exec()
