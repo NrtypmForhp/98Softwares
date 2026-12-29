@@ -10,10 +10,12 @@ print-receipt: Print receipt
 save-receipt: Save receipt
 print-order: Print order
 reprint-receipt: Reprint receipt
-reprint-receipt-description: Insert the number of the receipt to reprint (ex. 2/3)
+reprint-receipt-description: Enter the number of the receipt to reprint (ex. 2/3)
 reprint-receipt-not-found: The entered number was not found!
 reprint-receipt-products: Receipt products
-reprint-order: Reprint order
+print-order-description: Enter the receipt number on which to print the order (ex. 2/3)
+print-order-receipt-product: Select the products to print in order
+print-order-receipt-selection-warning: Select at least one product from the table!
 new-product: New product
 create-modify-product: Create or modify product
 product-category-description: Insert category name
