@@ -107,6 +107,7 @@ class MainWindow(BaseWindow):
         f_orders_database.setCursor(Qt.CursorShape.PointingHandCursor)
         f_orders_database.setFixedHeight(150)
         f_orders_database_lay = QHBoxLayout(f_orders_database)
+        f_orders_database.clicked.connect(self.orders_database_window)
         bottom_frame_lay.addWidget(f_orders_database)
 
         # Orders database frame
@@ -233,6 +234,10 @@ class MainWindow(BaseWindow):
     # Orders window open
     def orders_window(self):
         windows_manager.open_window("orders_window")
+
+    # Orders database window open
+    def orders_database_window(self):
+        windows_manager.open_window("orders_database_window")
 
     # Close event
     def closeEvent(self, event: QCloseEvent) -> None:

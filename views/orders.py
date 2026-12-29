@@ -30,7 +30,7 @@ from views.components import WrappedLabel, NonScrollingComboBox, ExpandedLineEdi
 from modules.constants import PICTURES_DIRECTORY
 
 # Modules import
-from modules.printing import print_receipt, _format_receipt_text_for_thermal_printing
+from modules.printing import print_receipt, _format_receipt_text_for_thermal_printing, _format_order_text_for_thermal_printing
 from modules.threads_manager import threads_manager
 
 # ** Create or modify product
@@ -776,9 +776,8 @@ class PrintOrderWindow(BaseDialog):
         order_data = copy.deepcopy(self.loaded_order_data)
         order_data["products"] = selected_payloads
 
-        print(order_data)
-
-        #receipt_text = _format_receipt_text_for_thermal_printing(self.loaded_receipt_data)
+        order_text = _format_order_text_for_thermal_printing(order_data, "default_orders_printer")
+        print_receipt(order_text, "default_orders_printer")
 
 # ** Main Window **
 class OrdersWindow(BaseWindow):

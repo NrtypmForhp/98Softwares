@@ -17,6 +17,7 @@ from modules.windows_manager import windows_manager
 from views.main import MainWindow
 from views.settings import SettingsWindow
 from views.orders import OrdersWindow
+from views.orders_database import OrdersDatabaseWindow
 
 # Threads Manager import
 from modules.threads_manager import threads_manager, CallableThread
@@ -51,6 +52,7 @@ if __name__ == "__main__":
     windows_manager.register_window("main_window", MainWindow)
     windows_manager.register_window("settings_window", SettingsWindow)
     windows_manager.register_window("orders_window", OrdersWindow)
+    windows_manager.register_window("orders_database_window", OrdersDatabaseWindow)
 
     # Start thread manager
     threads_manager.register_thread(

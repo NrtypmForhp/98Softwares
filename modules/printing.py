@@ -90,6 +90,66 @@ def _format_receipt_text_for_thermal_printing(receipt_data:dict, printer:str = "
 
     return receipt_text
 
+# Format text for printing order
+def _format_order_text_for_thermal_printing(receipt_data:dict, printer:str = "default_printer") -> str:
+    settings = session.get("settings") or {}
+    paper_width = settings.get(f"{printer}_paper_width", 57)
+    line_width = get_line_width_for_thermal_printing(paper_width)
+    divider_line = "-" * line_width
+
+    order_text = ""
+
+    # Set header text
+    raw_header = settings.get("header", "")
+    centered_header = center_thermal_block(
+        raw_header,
+        width=line_width,
+        sanitize_fn=sanitize_thermal_text
+    )
+
+    header_section = f"{centered_header}\n{divider_line}\n" if centered_header else f"{divider_line}\n"
+    order_text += header_section
+
+    # Receipt number
+    raw_receipt_number = f"""{session.get('msg')['orders_view']['receipt-info']}: {receipt_data['receipt_number']}/{receipt_data['progressive_receipts_number']}
+{receipt_data['date']} - {receipt_data['time']}"""
+    centered_receipt_number = center_thermal_block(
+        raw_receipt_number,
+        width=line_width,
+        sanitize_fn=sanitize_thermal_text
+    )
+    receipt_number_section = f"{centered_receipt_number}\n{divider_line}\n" if centered_receipt_number else f"{divider_line}\n"
+    order_text += receipt_number_section
+
+    # Customer data
+    raw_customer_data = ""
+    if receipt_data["customer"]:
+        raw_customer_data += f"{session.get('msg')['orders_view']['customer-name']}: {receipt_data['customer']}"
+    if receipt_data["table"] != -1:
+        if raw_customer_data: raw_customer_data += "\n"
+        raw_customer_data += f"{session.get('msg')['orders_view']['customer-table-number']}: {receipt_data['table']}"
+    if raw_customer_data:
+        centered_customer_data = center_thermal_block(
+            raw_customer_data,
+            width=line_width,
+            sanitize_fn=sanitize_thermal_text
+        )
+        customer_data_section = f"{centered_customer_data}\n{divider_line}\n" if centered_customer_data else f"{divider_line}\n"
+        order_text += customer_data_section
+
+    # Products
+    for product in receipt_data["products"]:
+        product_name = product["product"]
+        quantity = product["quantity"]
+        additions = product["additions"]
+
+        product_str = format_item_lines(product_name, quantity=quantity, additions=additions, width=line_width)
+        order_text += f"{product_str}\n\n"
+
+    order_text += f"{divider_line}\n"
+
+    return order_text
+
 def feed_lines_cmd(lines: int) -> bytes:
     clamped = max(0, min(int(lines), 255))
     return ESC + b"d" + bytes([clamped])

@@ -87,22 +87,28 @@ def center_thermal_block(text: str, width: int, sanitize_fn=None) -> str:
     return "\n".join(centered_lines)
 
 # Format item text for thermal printing
-def format_item_lines(name:str, price:float, quantity:float | int = 0, additions:list[str] | None = None, width: int = 32) -> str:
+def format_item_lines(name:str, price:float | None = -1, quantity:float | int = 0, additions:list[str] | None = None, width: int = 32) -> str:
     clean_name = sanitize_thermal_text(name)
     quantity_str = f"{quantity:g}x " if quantity != 0 else ""
     left_title = f"{quantity_str}{clean_name}"
 
-    price_str = f"{price:.2f}".strip()
-    price_col_width = max(len(price_str), 6)
-    gap = 1
-    desc_width = max(10, width - price_col_width - gap)
-
-    wrapped_title = textwrap.wrap(left_title, width=desc_width) or [left_title]
+    show_price = price is not None and price != -1
     lines: list[str] = []
 
-    # First row: title + price (aligned to right)
-    first_left = wrapped_title[0].ljust(desc_width)
-    lines.append(f"{first_left}{' ' * gap}{price_str.rjust(price_col_width)}")
+    if show_price:
+        price_str = f"{price:.2f}".strip()
+        price_col_width = max(len(price_str), 6)
+        gap = 1
+        desc_width = max(10, width - price_col_width - gap)
+
+        wrapped_title = textwrap.wrap(left_title, width=desc_width) or [left_title]
+
+        # First row: title + price (aligned to right)
+        first_left = wrapped_title[0].ljust(desc_width)
+        lines.append(f"{first_left}{' ' * gap}{price_str.rjust(price_col_width)}")
+    else:
+        wrapped_title = textwrap.wrap(left_title, width=max(10, width)) or [left_title]
+        lines.append(wrapped_title[0])
 
     # Eventual extra lines in item name
     for extra in wrapped_title[1:]:
