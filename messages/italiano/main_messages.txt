@@ -11,3 +11,6 @@ delete: Elimina
 create-modify: Crea - Modifica
 modify: Modifica
 close: Chiudi
+from: Da
+to: A
+query: Interroga

@@ -3,10 +3,10 @@
 # ----------------- COMPONENTS -----------------
 # **********************************************
 
-from PySide6.QtWidgets import (QLabel, QPushButton, QSizePolicy, QLineEdit, QTextEdit, QFrame, QComboBox, QTableWidget,
+from PySide6.QtWidgets import (QLabel, QPushButton, QSizePolicy, QLineEdit, QTextEdit, QFrame, QComboBox, QTableWidget, QCalendarWidget, QWidget, QTimeEdit,
                                 QDialog, QVBoxLayout, QHBoxLayout, QAbstractItemView, QTableWidgetItem, QHeaderView)
-from PySide6.QtCore import Qt, QSize, Signal
-from PySide6.QtGui import QMouseEvent
+from PySide6.QtCore import Qt, QSize, Signal, QDate, QTime
+from PySide6.QtGui import QMouseEvent, QColor, QTextCharFormat
 
 # Session import
 from modules.session import session
@@ -201,3 +201,157 @@ class ProportionalImageLabel(QLabel):
                 Qt.TransformationMode.SmoothTransformation
             )
             self.setPixmap(scaled)
+
+class RangeCalendarWidget(QCalendarWidget):
+    dateRangeChanged = Signal(dict)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+
+        today = QDate.currentDate()
+        self._start_date: QDate | None = today
+        self._end_date: QDate | None = None
+
+        # Set styles
+        colors = self._get_style_colors()
+
+        self._endpoint_format =QTextCharFormat()
+        self._endpoint_format.setBackground(colors[0])
+        self._endpoint_format.setForeground(colors[1])
+
+        self._range_format = QTextCharFormat()
+        self._range_format.setBackground(colors[1])
+        self._range_format.setForeground(colors[0])
+
+        self.setSelectedDate(today)
+        self.clicked.connect(self._on_date_clicked)
+
+    def _clear_formats(self) -> None:
+        self.setDateTextFormat(QDate(), QTextCharFormat())
+
+    def _apply_range_formats(self) -> None:
+        self._clear_formats()
+        if not self._start_date: return
+
+        if not self._end_date or self._start_date == self._end_date:
+            self.setDateTextFormat(self._start_date, self._endpoint_format)
+            return
+
+        start, end = self._start_date, self._end_date
+        if start > end:
+            start, end = end, start
+
+        current = start.addDays(1)
+        while current < end:
+            self.setDateTextFormat(current, self._range_format)
+            current = current.addDays(1)
+
+        self.setDateTextFormat(start, self._range_format)
+        self.setDateTextFormat(end, self._range_format)
+
+    def _on_date_clicked(self, date: QDate) -> None:
+        if self._start_date is None or (self._start_date is not None and self._end_date is not None):
+            self._start_date = date
+            self._end_date = None
+            self._apply_range_formats()
+            self._emit_range_signal()
+            return
+
+        if date < self._start_date:
+            self._end_date = self._start_date
+            self._start_date = date
+        else:
+            self._end_date = date
+
+        self._apply_range_formats()
+        self._emit_range_signal()
+
+    def get_date_range(self) -> dict[str, object] | None:
+        if not self._start_date:
+            return None
+        start = self._start_date
+        end = self._end_date or self._start_date
+        if start > end:
+            start, end = end, start
+        return {
+            "start_day": start.toString("dd/MM/yyyy"),
+            "end_day": end.toString("dd/MM/yyyy"),
+            "numeric_start_day": int(start.toString("yyyyMMdd")),
+            "numeric_end_day": int(end.toString("yyyyMMdd")),
+            "is_single_day": start == end
+        }
+
+    def reset_to_today(self) -> None:
+        today = QDate.currentDate()
+        self._start_date = today
+        self._end_date = today
+        self.setSelectedDate(today)
+        self._apply_range_formats()
+        self._emit_range_signal()
+
+    def _emit_range_signal(self) -> None:
+        self.dateRangeChanged.emit(self.get_date_range())
+
+    def _get_style_colors(self) -> tuple[QColor, QColor]:
+        # 1) Background non selected color - Selected color
+        # 2) Non selected color - Background selected color
+
+        settings = session.get("settings") or {}
+        style_mode = str(settings.get("style", "dark")).strip().lower()
+
+        # Dark style
+        if style_mode == "dark":
+            return QColor(36, 36, 36), QColor(253, 222, 85)
+
+        # Light style
+        elif style_mode == "light":
+            return QColor(250, 250, 245), QColor(10, 10, 10)
+
+        # Default dark style
+        else:
+            return QColor(36, 36, 36), QColor(253, 222, 85)
+
+class TimeRangeWidget(QWidget):
+    timeRangeChanged = Signal(dict)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+
+        self.start_edit = QTimeEdit()
+        self.start_edit.setDisplayFormat("HH:mm")
+        self.start_edit.setTime(QTime(0, 0))
+
+        self.end_edit = QTimeEdit()
+        self.end_edit.setDisplayFormat("HH:mm")
+        self.end_edit.setTime(QTime(23, 59))
+
+        l_time_from = QLabel(text=session.get("msg")["main_messages"]["from"])
+        lay.addWidget(l_time_from)
+        lay.addWidget(self.start_edit)
+
+        l_time_to = QLabel(text=session.get("msg")["main_messages"]["to"])
+        lay.addWidget(l_time_to)
+        lay.addWidget(self.end_edit)
+
+        self.start_edit.timeChanged.connect(self._emit_range)
+        self.end_edit.timeChanged.connect(self._emit_range)
+
+    def get_time(self) -> dict[str, object] | None:
+        start = self.start_edit.time()
+        end = self.end_edit.time()
+
+        numeric_start_time = int(f"1{start.toString('HHmm')}00")
+        numeric_end_time = int(f"1{end.toString('HHmm')}59")
+
+        return {
+            "start_time": start.toString("HH:mm"),
+            "end_time": end.toString("HH:mm"),
+            "numeric_start_time": numeric_start_time,
+            "numeric_end_time": numeric_end_time,
+            "crosses_midnight": end < start
+        }
+
+    def _emit_range(self) -> None:
+        self.timeRangeChanged.emit(self.get_time())

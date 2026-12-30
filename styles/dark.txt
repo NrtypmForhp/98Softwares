@@ -280,3 +280,34 @@ QMenu::separator{
     background-color: rgba(253, 222, 85, 0.35);
     margin: 4px 6px;
 }
+QCalendarWidget QAbstractItemView:enabled{
+    background-color: rgb(36, 36, 36);
+    color: rgb(253, 222, 85);
+    selection-background-color: rgb(253, 222, 85);
+    selection-color: rgb(36, 36, 36);
+}
+QCalendarWidget QWidget#qt_calendar_navigationbar{
+    background-color: rgb(36, 36, 36);
+}
+QCalendarWidget QToolButton{
+    background-color: rgb(36, 36, 36);
+    color: rgb(253, 222, 85);
+    border: none;
+    padding: 4px 8px;
+}
+QCalendarWidget QToolButton::menu-indicator{
+    image: none;
+    width: 0px;
+}
+QCalendarWidget QMenu{
+    background-color: rgb(36, 36, 36);
+    color: rgb(253, 222, 85);
+    selection-background-color: rgb(253, 222, 85);
+    selection-color: rgb(36, 36, 36);
+}
+QCalendarWidget QSpinBox{
+    background-color: rgb(36, 36, 36);
+    color: rgb(253, 222, 85);
+    selection-background-color: rgb(253, 222, 85);
+    selection-color: rgb(36, 36, 36);
+}

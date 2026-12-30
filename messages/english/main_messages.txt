@@ -11,3 +11,6 @@ delete: Delete
 create-modify: Create - Modify
 modify: Modify
 close: Close
+from: From
+to: To
+query: Query

@@ -1518,7 +1518,7 @@ class OrdersWindow(BaseWindow):
         date = date_now.strftime("%d/%m/%Y")
         numeric_date = int(date_now.strftime("%Y%m%d"))
         time = date_now.strftime("%H:%M:%S")
-        numeric_time = int(date_now.strftime("%H%M%S"))
+        numeric_time = int(f"1{date_now.strftime('%H%M%S')}")
 
         # Get receipt products
         products = []
