@@ -5,7 +5,7 @@
 
 # ** Local databases **
 from mongita import MongitaClientDisk
-import os
+import os, re
 
 # ** Server hosted databases **
 from pymongo import MongoClient
@@ -575,3 +575,46 @@ def get_receipt_data_for_reprint_receipt_window(receipt_number:str) -> dict:
     if receipt_data == None: return {}
 
     return dict(receipt_data)
+
+# ** Orders Database **
+def get_receipts_list(start_day:int, end_day:int, start_time:int, end_time:int, receipts_filter:str = "") -> list[dict]:
+    db_filter: dict[str, Any] = {
+        "numeric_date": {"$gte": start_day, "$lte": end_day},
+        "numeric_time": {"$gte": start_time, "$lte": end_time}
+    }
+
+    tokens = [t.strip() for t in receipts_filter.split() if t.strip()]
+    if tokens:
+        word_clauses = []
+        for token in tokens:
+            pattern = {"$regex": re.escape(token), "$options": "i"}
+            word_clauses.append({
+                "$or": [
+                    {"customer": pattern},
+                    {"products.product": pattern},
+                    {"products.additions.addition": pattern}
+                ]
+            })
+
+        db_filter["$and"] = word_clauses
+
+    projection = {
+        "_id": 0,
+        "numeric_date": 0,
+        "numeric_time": 0
+    }
+    db_receipts_list = list(find_all("orders_receipts", db_filter, projection))
+    if not db_receipts_list: return []
+    receipts_list = []
+
+    for receipt in db_receipts_list:
+        receipt_dict = {
+            "number": f"{receipt['receipt_number']}/{receipt['progressive_receipts_number']}",
+            "date_and_time": f"{receipt['date']} - {receipt['time']}",
+            "customer_and_table": f"{receipt['customer']} - {session.get('msg')['orders_view']['customer-table-number']}: {receipt['table']}",
+            "products_count": len(receipt["products"]),
+            "grand_total": f"{receipt['grand_total']:.2f}"
+        }
+        receipts_list.append(receipt_dict)
+
+    return receipts_list

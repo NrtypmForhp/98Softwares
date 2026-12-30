@@ -4,3 +4,9 @@
 # **********************************************
 
 title: 98Softwares - Database comande
+receipt: Scontrino
+customer-and-table: Cliente e tavolo
+products-quantity: Qtà prodotti
+total: Totale
+date-or-time-warning: Date o orari inseriti non corretti!
+receipts-filter: Filtro

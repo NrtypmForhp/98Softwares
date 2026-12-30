@@ -266,7 +266,7 @@ class RangeCalendarWidget(QCalendarWidget):
         self._apply_range_formats()
         self._emit_range_signal()
 
-    def get_date_range(self) -> dict[str, object] | None:
+    def get_date_range(self) -> dict | None:
         if not self._start_date:
             return None
         start = self._start_date
@@ -338,7 +338,7 @@ class TimeRangeWidget(QWidget):
         self.start_edit.timeChanged.connect(self._emit_range)
         self.end_edit.timeChanged.connect(self._emit_range)
 
-    def get_time(self) -> dict[str, object] | None:
+    def get_time(self) -> dict | None:
         start = self.start_edit.time()
         end = self.end_edit.time()
 
