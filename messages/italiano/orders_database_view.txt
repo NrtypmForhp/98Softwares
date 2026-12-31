@@ -11,3 +11,5 @@ total: Totale
 date-or-time-warning: Date o orari inseriti non corretti!
 receipts-filter: Filtro
 receipts-quantity: Quantità scontrini
+receipts-info-title: Info scontrini
+show-receipt-details: Dettagli scontrino

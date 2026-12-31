@@ -3,8 +3,8 @@
 # ------------ ORDERS DATABASE VIEW ------------
 # **********************************************
 
-from PySide6.QtWidgets import QCalendarWidget, QPushButton, QHBoxLayout, QFrame, QVBoxLayout, QHeaderView, QAbstractItemView, QMessageBox
-from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QCalendarWidget, QPushButton, QHBoxLayout, QFrame, QVBoxLayout, QHeaderView, QAbstractItemView, QMessageBox, QTableWidgetItem, QMenu
+from PySide6.QtCore import Qt, QPoint
 
 # Session import
 from modules.session import session
@@ -73,10 +73,24 @@ class OrdersDatabaseWindow(BaseWindow):
         receipts_info_lay = QHBoxLayout()
         receipts_info_lay.setSpacing(5)
 
+        # General info
+        receipts_general_info_lay = QVBoxLayout()
+        receipts_general_info_lay.setSpacing(15)
+
+        self.l_receipts_info_title = WrappedLabel(text=session.get("msg")["orders_database_view"]["receipts-info-title"])
+        self.l_receipts_info_title.setAccessibleName("l_subtitle")
+        self.l_receipts_info_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        receipts_general_info_lay.addWidget(self.l_receipts_info_title)
+
         self.l_receipts_info = WrappedLabel()
         self.l_receipts_info.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        receipts_info_lay.addWidget(self.l_receipts_info, stretch=2)
+        receipts_general_info_lay.addWidget(self.l_receipts_info)
 
+        receipts_general_info_lay.addStretch()
+
+        receipts_info_lay.addLayout(receipts_general_info_lay, stretch=2)
+
+        # Details table
         self.t_receipts = ExpandedTableWidget(0, 4)
         self.t_receipts.setHorizontalHeaderLabels([
             session.get("msg")["orders_database_view"]["receipt"],
@@ -90,6 +104,8 @@ class OrdersDatabaseWindow(BaseWindow):
         header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
         self.t_receipts.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.t_receipts.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.t_receipts.customContextMenuRequested.connect(self._show_receipts_table_context_menu)
         self.t_receipts.verticalHeader().setVisible(False)
         self.t_receipts.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.t_receipts.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
@@ -97,6 +113,9 @@ class OrdersDatabaseWindow(BaseWindow):
 
         f_bottom_frame_lay.addLayout(receipts_info_lay, stretch=1)
         f_bottom_frame_lay.addStretch()
+
+    def _clear_receipts_table(self):
+        self.t_receipts.setRowCount(0)
 
     def query_database(self) -> None:
         date_range = self.c_dates_calendar.get_date_range()
@@ -107,6 +126,7 @@ class OrdersDatabaseWindow(BaseWindow):
             error_msg.setWindowTitle(session.get("msg")["errors"]["warning"])
             error_msg.setText(session.get("msg")["orders_database_view"]["date-or-time-warning"])
             error_msg.exec()
+            self._clear_receipts_table()
             return
 
         # Check if it's selected only 1 date and time crosses midnight (start time < of end time)
@@ -115,6 +135,7 @@ class OrdersDatabaseWindow(BaseWindow):
             error_msg.setWindowTitle(session.get("msg")["errors"]["warning"])
             error_msg.setText(session.get("msg")["orders_database_view"]["date-or-time-warning"])
             error_msg.exec()
+            self._clear_receipts_table()
             return
 
         receipts = get_receipts_for_orders_database(
@@ -140,4 +161,35 @@ class OrdersDatabaseWindow(BaseWindow):
 
         else: self.l_receipts_info.setText("")
 
-        print(receipts)
+        self._clear_receipts_table()
+        row = 0
+
+        # Add receipts to table
+        for receipt in receipts["receipts_list"]:
+            number_and_date_item = QTableWidgetItem(f"{receipt['number']}\n{receipt['date_and_time']}")
+            customer_table_item = QTableWidgetItem(receipt["customer_and_table"])
+            products_count_item = QTableWidgetItem(f"{receipt["products_count"]}")
+            grand_total_item = QTableWidgetItem(receipt["grand_total"])
+
+            self.t_receipts.insertRow(row)
+
+            self.t_receipts.setItem(row, 0, number_and_date_item)
+            self.t_receipts.setItem(row, 1, customer_table_item)
+            self.t_receipts.setItem(row, 2, products_count_item)
+            self.t_receipts.setItem(row, 3, grand_total_item)
+
+            row += 1
+
+    def _show_receipts_table_context_menu(self, pos: QPoint):
+        index = self.t_receipts.indexAt(pos)
+        row = index.row()
+        if row < 0:
+            return
+
+        context_menu = QMenu(self.t_receipts)
+        show_receipt_details_action = context_menu.addAction(session.get("msg")["orders_database_view"]["show-receipt-details"])
+
+        chosen_action = context_menu.exec(self.t_receipts.viewport().mapToGlobal(pos))
+
+        if chosen_action == show_receipt_details_action:
+            pass

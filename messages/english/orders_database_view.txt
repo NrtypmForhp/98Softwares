@@ -11,3 +11,5 @@ total: Total
 date-or-time-warning: Incorrect dates or times entered!
 receipts-filter: Filter
 receipts-quantity: Receipts quantity
+receipts-info-title: Receipts info
+show-receipt-details: Receipt details

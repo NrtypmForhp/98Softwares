@@ -660,10 +660,17 @@ def get_receipts_for_orders_database(start_day:int, end_day:int, start_time:int,
     receipts_list = []
 
     for receipt in db_receipts_list:
+        customer_and_table = ""
+        if receipt["customer"]:
+            customer_and_table += receipt["customer"]
+        if receipt["table"] != -1:
+            if receipt["customer"]: customer_and_table += " - "
+            customer_and_table += f"{session.get('msg')['orders_view']['customer-table-number']}: {receipt['table']}"
+
         receipt_dict = {
             "number": f"{receipt['receipt_number']}/{receipt['progressive_receipts_number']}",
             "date_and_time": f"{receipt['date']} - {receipt['time']}",
-            "customer_and_table": f"{receipt['customer']} - {session.get('msg')['orders_view']['customer-table-number']}: {receipt['table']}",
+            "customer_and_table": customer_and_table,
             "products_count": len(receipt["products"]),
             "grand_total": f"{receipt['grand_total']:.2f}"
         }
