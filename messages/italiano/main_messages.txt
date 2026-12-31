@@ -14,3 +14,4 @@ close: Chiudi
 from: Da
 to: A
 query: Interroga
+page: Pagina

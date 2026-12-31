@@ -7,3 +7,4 @@ error: Error
 warning: Warning
 db-connection-failed: Database connection failed! Please check the connection string.
 printer-paper-width: Insert printer paper width in mm. Use only positive numbers in the field!
+no-local-database-allowed: Local databases are not allowed for this feature! Connect a remote database from the dashboard settings page!

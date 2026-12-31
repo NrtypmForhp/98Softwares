@@ -23,6 +23,9 @@ from views.components import ExpandedFrame, WrappedLabel, ProportionalImageLabel
 # Constants import
 from modules.constants import PICTURES_DIRECTORY
 
+# Database import
+from modules.db import _get_current_db
+
 class MainWindow(BaseWindow):
     def __init__(self):
         super().__init__(title=session.get("msg")["main_view"]["title"])
@@ -100,6 +103,48 @@ class MainWindow(BaseWindow):
         f_orders_description_lay.addWidget(l_orders_description_tooltip_2)
 
         f_orders_description_lay.addStretch() # Keep all widgets up
+
+        # ** Orders manage **
+        f_orders_manage = ExpandedFrame()
+        f_orders_manage.setAccessibleName("main_view_frame")
+        f_orders_manage.setCursor(Qt.CursorShape.PointingHandCursor)
+        f_orders_manage.setFixedHeight(150)
+        f_orders_manage_lay = QHBoxLayout(f_orders_manage)
+        f_orders_manage.clicked.connect(self.orders_manage_window)
+        bottom_frame_lay.addWidget(f_orders_manage)
+
+        # Orders manage frame
+        picture_pixmap = QPixmap(os.path.join(PICTURES_DIRECTORY, "orders_manage_main.png"))
+        l_orders_manage_main_logo = ProportionalImageLabel(picture_pixmap)
+        f_orders_manage_lay.addWidget(l_orders_manage_main_logo, stretch=0)
+
+        f_orders_manage_lay.addSpacing(20)
+
+        # Orders manage description
+        f_orders_manage_description = ExpandedFrame()
+        f_orders_manage_description_lay = QVBoxLayout(f_orders_manage_description)
+        f_orders_manage_lay.addWidget(f_orders_manage_description, stretch=1)
+
+        l_orders_manage_description_title = WrappedLabel(text=session.get("msg")["main_view"]["orders-manage-description-title"])
+        l_orders_manage_description_title.setAccessibleName("l_title")
+        l_orders_manage_description_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        f_orders_manage_description_lay.addWidget(l_orders_manage_description_title)
+
+        f_orders_manage_description_lay.addSpacing(5)
+
+        l_orders_manage_description = WrappedLabel(text=session.get("msg")["main_view"]["orders-manage-description"])
+        l_orders_manage_description.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        f_orders_manage_description_lay.addWidget(l_orders_manage_description)
+
+        l_orders_manage_description_tooltip_1 = WrappedLabel(text=session.get("msg")["main_view"]["orders-manage-description-tooltip-1"])
+        l_orders_manage_description_tooltip_1.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        f_orders_manage_description_lay.addWidget(l_orders_manage_description_tooltip_1)
+
+        l_orders_manage_description_tooltip_2 = WrappedLabel(text=session.get("msg")["main_view"]["orders-manage-description-tooltip-2"])
+        l_orders_manage_description_tooltip_2.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        f_orders_manage_description_lay.addWidget(l_orders_manage_description_tooltip_2)
+
+        f_orders_manage_description_lay.addStretch() # Keep all widgets up
 
         # ** Orders database **
         f_orders_database = ExpandedFrame()
@@ -235,6 +280,22 @@ class MainWindow(BaseWindow):
     def orders_window(self):
         windows_manager.open_window("orders_window")
 
+    # Orders manage window open
+    def orders_manage_window(self):
+        db, is_local = _get_current_db()
+        if is_local:
+            error_msg = QMessageBox(self)
+            error_msg.setWindowTitle(session.get("msg")["errors"]["warning"])
+            error_msg.setText(session.get("msg")["errors"]["no-local-database-allowed"])
+            error_msg.exec()
+            return
+
+        # !!!!!!!!!!!!!! Unfinished functions !!!!!!!!!!!!!!
+        wip_msg = QMessageBox(self)
+        wip_msg.setWindowTitle("WIP")
+        wip_msg.setText("Work in progress!")
+        wip_msg.exec()
+
     # Orders database window open
     def orders_database_window(self):
         windows_manager.open_window("orders_database_window")
@@ -244,7 +305,8 @@ class MainWindow(BaseWindow):
         # If application is closing programmatically (example on save settings)
         app_instance = QApplication.instance()
         if app_instance is not None:
-            if app_instance.property("is_restarting"):
+            is_restarting = bool(app_instance.property("is_restarting"))
+            if is_restarting:
                 windows_manager.close_all_windows()
                 event.accept()
                 return

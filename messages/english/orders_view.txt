@@ -9,13 +9,15 @@ customer-table-number: Table number
 print-receipt: Print receipt
 save-receipt: Save receipt
 print-order: Print order
+send-order: Send order
+manage-orders: Manage orders
 reprint-receipt: Reprint receipt
 reprint-receipt-description: Enter the number of the receipt to reprint (ex. 2/3)
 reprint-receipt-not-found: The entered number was not found!
 reprint-receipt-products: Receipt products
-print-order-description: Enter the receipt number on which to print the order (ex. 2/3)
-print-order-receipt-product: Select the products to print in order
-print-order-receipt-selection-warning: Select at least one product from the table!
+manage-orders-description: Enter the receipt number on which to manage the order (ex. 2/3)
+manage-orders-receipt-product: Select the products to manage in order
+manage-orders-receipt-selection-warning: Select at least one product from the table!
 new-product: New product
 create-modify-product: Create or modify product
 product-category-description: Insert category name

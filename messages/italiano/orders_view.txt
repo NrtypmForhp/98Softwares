@@ -9,13 +9,15 @@ customer-table-number: Numero tavolo
 print-receipt: Stampa scontrino
 save-receipt: Salva scontrino
 print-order: Stampa comanda
+send-order: Invia ordine
+manage-orders: Gestisci comande
 reprint-receipt: Ristampa scontrino
 reprint-receipt-description: Inserisci il numero dello scontrino da ristampare (es. 2/3)
 reprint-receipt-not-found: Il numero inserito non è stato trovato!
 reprint-receipt-products: Prodotti nello scontrino
-print-order-description: Inserisci il numero dello scontrino su cui stampare la comanda (es. 2/3)
-print-order-receipt-product: Seleziona i prodotti da stampare nell'ordine
-print-order-receipt-selection-warning: Seleziona almeno un prodotto dalla tabella!
+manage-orders-description: Inserisci il numero dello scontrino su cui gestire la comanda (es. 2/3)
+manage-orders-receipt-product: Seleziona i prodotti da gestire nell'ordine
+manage-orders-receipt-selection-warning: Seleziona almeno un prodotto dalla tabella!
 new-product: Nuovo prodotto
 create-modify-product: Crea o modifica prodotto
 product-category-description: Inserisci un nome per la categoria

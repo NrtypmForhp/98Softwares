@@ -14,3 +14,4 @@ close: Close
 from: From
 to: To
 query: Query
+page: Page

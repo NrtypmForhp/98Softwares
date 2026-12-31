@@ -10,3 +10,4 @@ products-quantity: Products qty
 total: Total
 date-or-time-warning: Incorrect dates or times entered!
 receipts-filter: Filter
+receipts-quantity: Receipts quantity

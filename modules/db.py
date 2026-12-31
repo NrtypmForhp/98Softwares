@@ -6,6 +6,8 @@
 # ** Local databases **
 from mongita import MongitaClientDisk
 import os, re
+from datetime import datetime
+from math import ceil
 
 # ** Server hosted databases **
 from pymongo import MongoClient
@@ -162,7 +164,14 @@ def find_one(collection:str, filter:dict | None = None, projection:dict | None =
         raise
 
 # Find all from database
-def find_all(collection:str, filter:dict | None = None, projection:dict | None = None, sort:tuple | None = None):
+def find_all(
+    collection:str,
+    filter:dict | None = None,
+    projection:dict | None = None,
+    sort:tuple | None = None,
+    skip: int | None = None,
+    limit: int | None = None
+):
     query_filter = filter if filter is not None else {}
     query_projection = projection if projection is not None else {}
 
@@ -171,28 +180,37 @@ def find_all(collection:str, filter:dict | None = None, projection:dict | None =
     if db is None:
         raise RemoteDatabaseError("Connection to remote database failed!")
 
+    def _apply_pagination(cursor):
+        if skip is not None and skip > 0:
+            cursor = cursor.skip(skip)
+        if limit is not None and limit > 0:
+            cursor = cursor.limit(limit)
+        return cursor
+
     try:
         col = db[collection]
-        # If it's a local database
+
+        # If it's a local database (mongita)
         if is_local:
-            if sort is None:
-                cursor = col.find(query_filter)
-            else:
-                cursor = col.find(query_filter).sort(sort[0], sort[1])
+            cursor = col.find(query_filter)
+            if sort is not None:
+                cursor = cursor.sort(sort[0], sort[1])
+            cursor = _apply_pagination(cursor)
+
             if query_projection:
                 return _apply_projection(list(cursor), query_projection)
             return cursor
-        # If it's a server hosted database
-        else:
-            if query_projection:
-                if sort is None:
-                    return col.find(query_filter, query_projection)
-                else:
-                    return col.find(query_filter, query_projection).sort(sort[0], sort[1])
-            if sort is None:
-                return col.find(query_filter)
-            else:
-                return col.find(query_filter).sort(sort[0], sort[1])
+
+        # If it's a server hosted database (MongoDB)
+        cursor = (
+            col.find(query_filter, query_projection)
+            if query_projection
+            else col.find(query_filter)
+        )
+        if sort is not None:
+            cursor = cursor.sort(sort[0], sort[1])
+        return _apply_pagination(cursor)
+
     except PyMongoError as exc:
         if not is_local:
             raise RemoteDatabaseError(
@@ -307,7 +325,7 @@ def delete_one(collection:str, p_query:dict | None = None):
         raise
 
 # Function to count documents inside database
-def count_documents(collection:str, p_filter:dict) -> int:
+def count_documents(collection:str, p_filter:dict | None = None) -> int:
     filter_doc = p_filter if p_filter is not None else {}
 
     db, is_local = _get_current_db()
@@ -506,6 +524,16 @@ def save_receipt(receipt_data:dict) -> None:
                 "closed": "no",
                 "receipt_number": int(receipt_data["receipt_number"]),
                 "progressive_receipts_number": int(receipt_data["progressive_receipts_number"])
+            },
+            "$setOnInsert": {
+                "first_receipt_date": receipt_data["date"],
+                "first_receipt_time": receipt_data["time"],
+                "first_receipt_numeric_date": int(receipt_data["numeric_date"]),
+                "first_receipt_numeric_time": int(receipt_data["numeric_time"]),
+                "last_receipt_date": "",
+                "last_receipt_time": "",
+                "last_receipt_numeric_date": 0,
+                "last_receipt_numeric_time": 0
             }
         },
         True
@@ -518,7 +546,11 @@ def cash_closing() -> list[int]:
     # If there isn't receipts block the function
     if receipts_count[0] == 0: return receipts_count
 
-    print(receipts_count)
+    date_now = datetime.now()
+    date = date_now.strftime("%d/%m/%Y")
+    numeric_date = int(date_now.strftime("%Y%m%d"))
+    time = date_now.strftime("%H:%M:%S")
+    numeric_time = int(f"1{date_now.strftime('%H%M%S')}")
 
     update_one(
         "orders_receipts_count",
@@ -527,7 +559,11 @@ def cash_closing() -> list[int]:
             "$set": {
                 "closed": "yes",
                 "receipt_number": receipts_count[0],
-                "progressive_receipts_number": receipts_count[1]
+                "progressive_receipts_number": receipts_count[1],
+                "last_receipt_date": date,
+                "last_receipt_time": time,
+                "last_receipt_numeric_date": numeric_date,
+                "last_receipt_numeric_time": numeric_time
             }
         }
     )
@@ -556,8 +592,8 @@ def get_total_shift() -> dict:
         "progressive_receipts_number": receipts_count[1]
     }
 
-# Get receipt data for reprint receipt window
-def get_receipt_data_for_reprint_receipt_window(receipt_number:str) -> dict:
+# Get receipt data for manage_orders window
+def get_receipt_data_for_manage_orders_window(receipt_number:str) -> dict:
     # Check receipt number
     normalized_receipt_number = receipt_number.replace(" ", "")
     receipt_number_list = normalized_receipt_number.split("/")
@@ -577,7 +613,14 @@ def get_receipt_data_for_reprint_receipt_window(receipt_number:str) -> dict:
     return dict(receipt_data)
 
 # ** Orders Database **
-def get_receipts_list(start_day:int, end_day:int, start_time:int, end_time:int, receipts_filter:str = "") -> list[dict]:
+def get_receipts_for_orders_database(start_day:int, end_day:int, start_time:int, end_time:int, receipts_filter:str = "", receipts_page:int = 1) -> dict:
+    max_receipts = 10 # Define how many receipts load from database
+    receipts = {
+        "total_pages": 1,
+        "receipts_info": {},
+        "receipts_list": []
+    }
+
     db_filter: dict[str, Any] = {
         "numeric_date": {"$gte": start_day, "$lte": end_day},
         "numeric_time": {"$gte": start_time, "$lte": end_time}
@@ -603,8 +646,17 @@ def get_receipts_list(start_day:int, end_day:int, start_time:int, end_time:int, 
         "numeric_date": 0,
         "numeric_time": 0
     }
-    db_receipts_list = list(find_all("orders_receipts", db_filter, projection))
-    if not db_receipts_list: return []
+
+    # Count documents
+    total_documents = count_documents("orders_receipts", db_filter)
+    if total_documents == 0: return receipts
+
+    # Get total pages and set limits and skip
+    total_pages = ceil(total_documents / max_receipts)
+    if receipts_page > total_pages: receipts_page = total_pages
+    collections_to_skip = (receipts_page * max_receipts) - max_receipts
+
+    db_receipts_list = list(find_all("orders_receipts", db_filter, projection, skip=collections_to_skip, limit=max_receipts))
     receipts_list = []
 
     for receipt in db_receipts_list:
@@ -617,4 +669,48 @@ def get_receipts_list(start_day:int, end_day:int, start_time:int, end_time:int, 
         }
         receipts_list.append(receipt_dict)
 
-    return receipts_list
+    # Get receipts info
+    receipts_info_projection = {
+        "_id": 0,
+        "products": 1,
+        "grand_total": 1
+    }
+    db_receipts = find_all("orders_receipts", db_filter, receipts_info_projection)
+    grand_total = 0.0
+    products_total = {}
+
+    for receipt in db_receipts:
+        grand_total += float(receipt.get("grand_total", 0.0))
+        for product in receipt.get("products", []):
+            name = product["product"]
+            qty = product.get("quantity", 0)
+            total = float(product.get("total_price", 0.0))
+
+            entry = products_total.setdefault(
+                name,
+                {"product": name, "quantity": 0, "grand_total": 0.0},
+            )
+            entry["quantity"] += qty
+            entry["grand_total"] += total
+
+    products_total_sorted = sorted(
+        products_total.values(),
+        key=lambda row: float(row["grand_total"]),
+        reverse=True,
+    )
+
+    average_revenue = grand_total / total_documents
+
+    receipts = {
+        "total_pages": total_pages,
+        "grand_total": grand_total,
+        "receipts_info": {
+            "receipts_count": total_documents,
+            "grand_total": grand_total,
+            "average_revenue": average_revenue,
+            "products_total": products_total_sorted
+        },
+        "receipts_list": receipts_list
+    }
+
+    return receipts

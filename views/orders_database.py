@@ -13,10 +13,10 @@ from modules.session import session
 from views.base_window import BaseWindow
 
 # Components import
-from views.components import RangeCalendarWidget, TimeRangeWidget, ExpandedTableWidget, ExpandedLineEdit
+from views.components import RangeCalendarWidget, TimeRangeWidget, ExpandedTableWidget, ExpandedLineEdit, PaginationWidget, WrappedLabel
 
 # Database import
-from modules.db import get_receipts_list
+from modules.db import get_receipts_for_orders_database
 
 # ** Main Window **
 class OrdersDatabaseWindow(BaseWindow):
@@ -51,6 +51,16 @@ class OrdersDatabaseWindow(BaseWindow):
         b_query.clicked.connect(self.query_database)
         controls_lay.addWidget(b_query, alignment=Qt.AlignmentFlag.AlignCenter)
 
+        controls_lay.addSpacing(10)
+
+        l_pages = WrappedLabel(text=session.get("msg")["main_messages"]["page"])
+        l_pages.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        controls_lay.addWidget(l_pages)
+
+        self.pages = PaginationWidget()
+        self.pages.pageChanged.connect(self.query_database)
+        controls_lay.addWidget(self.pages, alignment=Qt.AlignmentFlag.AlignCenter)
+
         controls_lay.addStretch()
 
         f_top_frame_lay.addLayout(controls_lay, stretch=5)
@@ -59,6 +69,13 @@ class OrdersDatabaseWindow(BaseWindow):
         f_bottom_frame = QFrame()
         f_bottom_frame_lay = QVBoxLayout(f_bottom_frame)
         self.lay.addWidget(f_bottom_frame, stretch=7)
+
+        receipts_info_lay = QHBoxLayout()
+        receipts_info_lay.setSpacing(5)
+
+        self.l_receipts_info = WrappedLabel()
+        self.l_receipts_info.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        receipts_info_lay.addWidget(self.l_receipts_info, stretch=2)
 
         self.t_receipts = ExpandedTableWidget(0, 4)
         self.t_receipts.setHorizontalHeaderLabels([
@@ -76,7 +93,10 @@ class OrdersDatabaseWindow(BaseWindow):
         self.t_receipts.verticalHeader().setVisible(False)
         self.t_receipts.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.t_receipts.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
-        f_bottom_frame_lay.addWidget(self.t_receipts, stretch=1)
+        receipts_info_lay.addWidget(self.t_receipts, stretch=8)
+
+        f_bottom_frame_lay.addLayout(receipts_info_lay, stretch=1)
+        f_bottom_frame_lay.addStretch()
 
     def query_database(self) -> None:
         date_range = self.c_dates_calendar.get_date_range()
@@ -97,12 +117,27 @@ class OrdersDatabaseWindow(BaseWindow):
             error_msg.exec()
             return
 
-        receipts_list = get_receipts_list(
+        receipts = get_receipts_for_orders_database(
             date_range["numeric_start_day"],
             date_range["numeric_end_day"],
             time_range["numeric_start_time"],
             time_range["numeric_end_time"],
-            self.le_generic_filter.text()
+            self.le_generic_filter.text(),
+            self.pages.get_actual_page()
         )
 
-        print(receipts_list)
+        # Set pages widget total pages
+        self.pages.set_total_pages(receipts["total_pages"])
+
+        # Set receipts info
+        if receipts["receipts_info"]:
+            receipts_info = f"{session.get('msg')['orders_database_view']['receipts-quantity']}: {receipts['receipts_info']['receipts_count']}\n"
+            receipts_info += f"{session.get('msg')['orders_view']['grand-total']}: {receipts['receipts_info']['grand_total']:.2f}\n"
+            receipts_info += f"{session.get('msg')['orders_view']['average-revenue']}: {receipts['receipts_info']['average_revenue']:.2f}\n\n"
+            for product_total in receipts["receipts_info"]["products_total"]:
+                receipts_info += f"{product_total['product']} x{product_total['quantity']:g}: {product_total['grand_total']:.2f}\n"
+            self.l_receipts_info.setText(receipts_info)
+
+        else: self.l_receipts_info.setText("")
+
+        print(receipts)

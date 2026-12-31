@@ -11,7 +11,7 @@ header-title: Intestazione
 header-description: Imposta l'intestazione della tua ditta o associazione. Verrà stampata all'inizio di ogni scontrino (non usare caratteri speciali!)
 database-connection-title: Connessione al database
 database-connection-description: Connessione ad un database (MongoDB). Lascia vuoto per usare un database locale creato automaticamente.
-database-connection-local-warning: ATTENZIONE!! Un database locale non ti permetterà la connessione di più dispositivi contemporaneamente!
+database-connection-local-warning: ATTENZIONE!! Un database locale non ti permetterà la connessione di più dispositivi contemporaneamente, e alcune funzioni non sono disponibili!
 database-connection-test: Test della connessione al database. Attendi!
 default-printer-title: Stampante predefinita
 default-printer-selection-description: Seleziona la stampante dalla lista. Usa solo ed esclusivamente stampanti termiche per scontrini!

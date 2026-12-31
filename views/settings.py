@@ -4,14 +4,18 @@
 # **********************************************
 
 from PySide6.QtWidgets import QPushButton, QLineEdit, QMessageBox, QApplication, QCheckBox
-from PySide6.QtCore import Qt, QProcess
+from PySide6.QtCore import Qt, QProcess, QTimer, QCoreApplication
 import os, sys
+from pathlib import Path
 
 # Base window import
 from views.base_window import BaseWindow
 
 # Components import
 from views.components import WrappedLabel, ExpandedLineEdit, ExpandedTextEdit, NonScrollingComboBox
+
+# Windows Manager import
+from modules.windows_manager import windows_manager
 
 # Session import
 from modules.session import session
@@ -332,12 +336,10 @@ class SettingsWindow(BaseWindow):
             msg.deleteLater()
             self.connection_test_msg = None
 
-
     def _on_db_test_success(self, _result):
         self._close_connection_test_msg()
         QApplication.processEvents()
         self._finalize_save_and_restart()
-
 
     def _on_db_test_error(self, _exc: Exception):
         self._close_connection_test_msg()
@@ -348,7 +350,6 @@ class SettingsWindow(BaseWindow):
         error_msg.setWindowTitle(session.get("msg")["errors"]["error"])
         error_msg.setText(session.get("msg")["errors"]["db-connection-failed"])
         error_msg.exec()
-
 
     def _finalize_save_and_restart(self):
         self.b_confirm.setEnabled(False)
@@ -380,11 +381,25 @@ class SettingsWindow(BaseWindow):
             default_orders_printer_autocut,
         )
 
+        # Restart application
+        self._restart_application()
+
+    def _restart_application(self) -> None:
         # Flag application to close programmatically
         app_instance = QApplication.instance()
         if app_instance is not None:
             app_instance.setProperty("is_restarting", True)
 
-        # Restart application
-        QProcess.startDetached(sys.executable, sys.argv)
-        QApplication.quit()
+        program = sys.executable
+        args = sys.argv[1:] if len(sys.argv) > 1 else [sys.argv[0]]
+        workdir = str(Path(sys.argv[0]).resolve().parent)
+
+        # Close all windows
+        if app_instance is not None:
+            windows_manager.close_all_windows()
+
+        def _launch_and_quit() -> None:
+            QProcess.startDetached(program, args, workdir)
+            QCoreApplication.quit()
+
+        QTimer.singleShot(150, _launch_and_quit)

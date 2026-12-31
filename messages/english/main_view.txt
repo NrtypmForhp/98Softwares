@@ -8,8 +8,12 @@ confirm-exit: Confirm exit
 confirm-exit-text: Do you really want to quit the application?
 orders-description-title: Orders
 orders-description: Management and printing of receipts and orders
-orders-description-tooltip-1: - Create and modify items
-orders-description-tooltip-2: - Manage customers orders
+orders-description-tooltip-1: - Create and modify items, reprint receipts and orders
+orders-description-tooltip-2: - Check the payout for the current session
+orders-manage-description-title: Orders management
+orders-manage-description: Customer order management
+orders-manage-description-tooltip-1: - Check and manage submitted orders
+orders-manage-description-tooltip-2: - A connection to a remote database is required
 orders-database-description-title: Orders database
 orders-database-description: Orders database management
 orders-database-description-tooltip-1: - Check totals over a time frame

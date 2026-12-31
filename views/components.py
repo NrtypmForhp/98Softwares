@@ -4,8 +4,8 @@
 # **********************************************
 
 from PySide6.QtWidgets import (QLabel, QPushButton, QSizePolicy, QLineEdit, QTextEdit, QFrame, QComboBox, QTableWidget, QCalendarWidget, QWidget, QTimeEdit,
-                                QDialog, QVBoxLayout, QHBoxLayout, QAbstractItemView, QTableWidgetItem, QHeaderView)
-from PySide6.QtCore import Qt, QSize, Signal, QDate, QTime
+                                QDialog, QVBoxLayout, QHBoxLayout, QAbstractItemView, QTableWidgetItem, QHeaderView, QSpinBox, QAbstractSpinBox)
+from PySide6.QtCore import Qt, QSize, Signal, QDate, QTime, QTimer
 from PySide6.QtGui import QMouseEvent, QColor, QTextCharFormat
 
 # Session import
@@ -355,3 +355,93 @@ class TimeRangeWidget(QWidget):
 
     def _emit_range(self) -> None:
         self.timeRangeChanged.emit(self.get_time())
+
+class PaginationWidget(QWidget):
+    pageChanged = Signal(int)
+
+    def __init__(self, total_pages: int = 0, parent=None):
+        super().__init__(parent)
+        self._total_pages = max(1, total_pages)
+        self._pending_page: int | None = None
+
+        self._debounce_timer = QTimer(self)
+        self._debounce_timer.setSingleShot(True)
+        self._debounce_timer.setInterval(1000)
+        self._debounce_timer.timeout.connect(self._flush_page_change)
+
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+
+        self.b_first = QPushButton("<<")
+        self.b_first.setAccessibleName("b_operation_button_minus")
+        lay.addWidget(self.b_first)
+        self.b_prev = QPushButton("<")
+        self.b_prev.setAccessibleName("b_operation_button_minus")
+        lay.addWidget(self.b_prev)
+
+        self.spin_page = QSpinBox()
+        self.spin_page.setRange(1, self._total_pages)
+        self.spin_page.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)
+        lay.addWidget(self.spin_page)
+
+        self.l_total_pages = QLabel(f"/ {self._total_pages}")
+        lay.addWidget(self.l_total_pages)
+
+        self.b_next = QPushButton(">")
+        self.b_next.setAccessibleName("b_operation_button_plus")
+        lay.addWidget(self.b_next)
+
+        self.b_last = QPushButton(">>")
+        self.b_last.setAccessibleName("b_operation_button_plus")
+        lay.addWidget(self.b_last)
+
+        self.b_first.clicked.connect(lambda: self.set_page(1))
+        self.b_prev.clicked.connect(lambda: self.set_page(self.spin_page.value() - 1))
+        self.b_next.clicked.connect(lambda: self.set_page(self.spin_page.value() + 1))
+        self.b_last.clicked.connect(lambda: self.set_page(self._total_pages))
+        self.spin_page.valueChanged.connect(self._on_spin_changed)
+
+        self._update_buttons()
+
+    def set_total_pages(self, total_pages: int, current_page:int | None = None) -> None:
+        self._total_pages = max(1, total_pages)
+        target_page = self.spin_page.value() if current_page is None else current_page
+        clamped = max(1, min(target_page, self._total_pages))
+
+        self.spin_page.blockSignals(True)
+        self.spin_page.setRange(1, self._total_pages)
+        self.spin_page.setValue(clamped)
+        self.spin_page.blockSignals(False)
+
+        self.l_total_pages.setText(f"/ {self._total_pages}")
+        self._update_buttons()
+
+    def set_page(self, page: int, immediate: bool = False) -> None:
+        clamped = max(1, min(page, self._total_pages))
+        if clamped != self.spin_page.value():
+            self.spin_page.setValue(clamped)
+            if immediate:
+                self._debounce_timer.stop()
+                self._pending_page = None
+                self.pageChanged.emit(clamped)
+
+    def get_actual_page(self) -> int:
+        return self.spin_page.value()
+
+    def _on_spin_changed(self, value: int) -> None:
+        self._update_buttons()
+        self._pending_page = value
+        self._debounce_timer.start()
+
+    def _update_buttons(self) -> None:
+        current = self.spin_page.value()
+        self.b_first.setEnabled(current > 1)
+        self.b_prev.setEnabled(current > 1)
+        self.b_next.setEnabled(current < self._total_pages)
+        self.b_last.setEnabled(current < self._total_pages)
+
+    def _flush_page_change(self) -> None:
+        if self._pending_page is not None:
+            page = self._pending_page
+            self._pending_page = None
+            self.pageChanged.emit(page)

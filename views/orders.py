@@ -21,7 +21,7 @@ from modules.session import session
 
 # Database import
 from modules.db import (load_categories, insert_modify_product, load_products, delete_product, reorder_products, get_receipts_count, save_receipt, cash_closing,
-    get_total_shift)
+                        get_total_shift, _get_current_db)
 
 # Components import
 from views.components import WrappedLabel, NonScrollingComboBox, ExpandedLineEdit, ReorderableTableWidget, ExpandedTableWidget
@@ -570,9 +570,9 @@ class ReprintReceiptWindow(BaseDialog):
         print_receipt(receipt_text)
 
 # ** Print order window **
-class PrintOrderWindow(BaseDialog):
+class ManageOrdersWindow(BaseDialog):
     def __init__(self, receipt_number:str, parent=None):
-        super().__init__(title=session.get("msg")["orders_view"]["print-order"])
+        super().__init__(title=session.get("msg")["orders_view"]["manage-orders"])
 
         # Global order data variable
         self.loaded_order_data = {}
@@ -582,9 +582,9 @@ class PrintOrderWindow(BaseDialog):
         # Set main layout
         self.lay = self.content_layout
 
-        l_print_order_info = WrappedLabel(text=session.get("msg")["orders_view"]["print-order-description"])
-        l_print_order_info.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.lay.addWidget(l_print_order_info)
+        l_manage_orders_info = WrappedLabel(text=session.get("msg")["orders_view"]["manage-orders-description"])
+        l_manage_orders_info.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.lay.addWidget(l_manage_orders_info)
 
         self.lay.addSpacing(5)
 
@@ -627,7 +627,7 @@ class PrintOrderWindow(BaseDialog):
         self.lay.addSpacing(5)
 
         # Receipt products
-        self.l_receipt_products = WrappedLabel(text=session.get("msg")["orders_view"]["print-order-receipt-product"])
+        self.l_receipt_products = WrappedLabel(text=session.get("msg")["orders_view"]["manage-orders-receipt-product"])
         self.l_receipt_products.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.lay.addWidget(self.l_receipt_products)
 
@@ -660,6 +660,11 @@ class PrintOrderWindow(BaseDialog):
         b_print_order.clicked.connect(self.print_order)
         buttons_lay.addWidget(b_print_order, alignment=Qt.AlignmentFlag.AlignCenter)
 
+        b_send_order = QPushButton(session.get("msg")["orders_view"]["send-order"])
+        b_send_order.setAccessibleName("b_main")
+        b_send_order.clicked.connect(self.send_order)
+        buttons_lay.addWidget(b_send_order, alignment=Qt.AlignmentFlag.AlignCenter)
+
         b_close = QPushButton(session.get("msg")["main_messages"]["close"])
         b_close.setAccessibleName("b_red")
         b_close.clicked.connect(self.close)
@@ -680,7 +685,7 @@ class PrintOrderWindow(BaseDialog):
     def _get_receipt_info(self):
         receipt_number = self.le_receipt_number.text()
         threads_manager.start_thread(
-            "reprint_receipt",
+            "manage_orders",
             receipt_number,
             replace_if_running=True,
             on_success=self._on_receipt_loaded
@@ -769,7 +774,7 @@ class PrintOrderWindow(BaseDialog):
         if not selected_payloads:
             error_msg = QMessageBox(self)
             error_msg.setWindowTitle(session.get("msg")["errors"]["error"])
-            error_msg.setText(session.get("msg")["orders_view"]["print-order-receipt-selection-warning"])
+            error_msg.setText(session.get("msg")["orders_view"]["manage-orders-receipt-selection-warning"])
             error_msg.exec()
             return
 
@@ -778,6 +783,45 @@ class PrintOrderWindow(BaseDialog):
 
         order_text = _format_order_text_for_thermal_printing(order_data, "default_orders_printer")
         print_receipt(order_text, "default_orders_printer")
+
+    def send_order(self) -> None:
+        if not self.loaded_order_data: return
+
+        db, is_local = _get_current_db()
+        if is_local:
+            error_msg = QMessageBox(self)
+            error_msg.setWindowTitle(session.get("msg")["errors"]["warning"])
+            error_msg.setText(session.get("msg")["errors"]["no-local-database-allowed"])
+            error_msg.exec()
+            return
+
+        # Remove non selected products
+        selected_payloads = []
+        selected_rows = set()
+
+        for row in range(self.t_receipt.rowCount()):
+            product_item = self.t_receipt.item(row, 0)
+            if product_item is not None and product_item.isSelected():
+                selected_rows.add(row)
+                payload = product_item.data(Qt.ItemDataRole.UserRole)
+                if payload is not None:
+                    selected_payloads.append(payload)
+
+        if not selected_payloads:
+            error_msg = QMessageBox(self)
+            error_msg.setWindowTitle(session.get("msg")["errors"]["error"])
+            error_msg.setText(session.get("msg")["orders_view"]["manage-orders-receipt-selection-warning"])
+            error_msg.exec()
+            return
+
+        order_data = copy.deepcopy(self.loaded_order_data)
+        order_data["products"] = selected_payloads
+
+        # !!!!!!!!!!!!!! Unfinished functions !!!!!!!!!!!!!!
+        wip_msg = QMessageBox(self)
+        wip_msg.setWindowTitle("WIP")
+        wip_msg.setText("Work in progress!")
+        wip_msg.exec()
 
 # ** Main Window **
 class OrdersWindow(BaseWindow):
@@ -863,25 +907,25 @@ class OrdersWindow(BaseWindow):
         b_save_receipt.clicked.connect(self.save_receipt)
         f_print_save_receipt_lay.addWidget(b_save_receipt)
 
+        f_print_save_receipt_lay.addStretch() # Push widgets to the top
+
+        # Reprint specific receipt and manage order (right third)
+        f_manage_orders = QFrame()
+        f_manage_orders_lay = QVBoxLayout(f_manage_orders)
+        f_manage_orders_lay.setSpacing(5)
+        top_frame_lay.addWidget(f_manage_orders)
+
         b_reprint_receipt = QPushButton(session.get("msg")["orders_view"]["reprint-receipt"])
         b_reprint_receipt.setAccessibleName("b_main")
         b_reprint_receipt.clicked.connect(self._open_reprint_receipt_dialog)
-        f_print_save_receipt_lay.addWidget(b_reprint_receipt)
+        f_manage_orders_lay.addWidget(b_reprint_receipt)
 
-        f_print_save_receipt_lay.addStretch() # Push widgets to the top
+        b_manage_orders = QPushButton(session.get("msg")["orders_view"]["manage-orders"])
+        b_manage_orders.setAccessibleName("b_main")
+        b_manage_orders.clicked.connect(self._open_manage_orders_window)
+        f_manage_orders_lay.addWidget(b_manage_orders)
 
-        # Print order and reprint specific order (right third)
-        f_print_order = QFrame()
-        f_print_order_lay = QVBoxLayout(f_print_order)
-        f_print_order_lay.setSpacing(5)
-        top_frame_lay.addWidget(f_print_order)
-
-        b_print_order = QPushButton(session.get("msg")["orders_view"]["print-order"])
-        b_print_order.setAccessibleName("b_main")
-        b_print_order.clicked.connect(self._open_print_order_dialog)
-        f_print_order_lay.addWidget(b_print_order)
-
-        f_print_order_lay.addStretch() # Push widgets to the top
+        f_manage_orders_lay.addStretch() # Push widgets to the top
 
         # ** Bottom Frame **
 
@@ -1615,7 +1659,7 @@ class OrdersWindow(BaseWindow):
         dialog = ReprintReceiptWindow(f"{receipt_number[0]}/{receipt_number[1]}")
         dialog.exec()
 
-    def _open_print_order_dialog(self):
+    def _open_manage_orders_window(self):
         receipt_number = get_receipts_count()
-        dialog = PrintOrderWindow(f"{receipt_number[0]}/{receipt_number[1]}")
+        dialog = ManageOrdersWindow(f"{receipt_number[0]}/{receipt_number[1]}")
         dialog.exec()
