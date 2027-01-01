@@ -123,9 +123,8 @@ def _normalize_sort(sort: tuple | list | None) -> list[tuple[str, int]]:
     return [(field, direction) for field, direction in sort]
 
 # Sanitize $setOnInsert for mongita
-_MONGITA_SUPPORTED_OPS = {"$set", "$inc", "$push"}
-
 def _sanitize_for_mongita(update_doc: dict) -> dict:
+    _MONGITA_SUPPORTED_OPS = {"$set", "$inc", "$push"}
     if not isinstance(update_doc, dict):
         return update_doc
 
