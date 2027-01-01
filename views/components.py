@@ -19,7 +19,25 @@ class WrappedLabel(QLabel):
         self.setWordWrap(True)
 
         # Enable expand to occupy all the space neccessary
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
+
+        def hasHeightForWidth(self) -> bool:
+            return True
+
+        def heightForWidth(self, width: int) -> int:
+            if width <= 0:
+                width = self.minimumWidth() or 360
+            margins = self.contentsMargins()
+            inner_width = max(1, width - margins.left() - margins.right())
+            doc_height = self.fontMetrics().boundingRect(
+                0,
+                0,
+                inner_width,
+                0,
+                Qt.TextFlag.TextWordWrap | self.alignment(),
+                self.text(),
+            ).height()
+            return doc_height + margins.top() + margins.bottom()
 
 class ExpandedLineEdit(QLineEdit):
     def __init__(self, parent=None):
@@ -164,7 +182,7 @@ class InputDialog(QDialog):
         b_layout.addWidget(b_confirm)
 
         b_cancel = QPushButton(session.get("msg")["main_messages"]["cancel"])
-        b_cancel.setAccessibleName("b_main")
+        b_cancel.setAccessibleName("b_red")
         b_cancel.clicked.connect(self.reject)
         b_layout.addWidget(b_cancel)
 
@@ -172,6 +190,32 @@ class InputDialog(QDialog):
 
     def get_text(self) -> str:
         return self.le_input.text()
+
+class ConfirmDialog(QDialog):
+    def __init__(self, title:str, message:str, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle(title)
+
+        layout = QVBoxLayout(self)
+
+        # Message
+        l_message = WrappedLabel(text=message)
+        layout.addWidget(l_message)
+
+        # Confirm and Cancel buttons
+        b_layout = QHBoxLayout()
+
+        b_confirm = QPushButton(session.get("msg")["main_messages"]["confirm"])
+        b_confirm.setAccessibleName("b_main")
+        b_confirm.clicked.connect(self.accept)
+        b_layout.addWidget(b_confirm)
+
+        b_cancel = QPushButton(session.get("msg")["main_messages"]["cancel"])
+        b_cancel.setAccessibleName("b_red")
+        b_cancel.clicked.connect(self.reject)
+        b_layout.addWidget(b_cancel)
+
+        layout.addLayout(b_layout)
 
 class ProportionalImageLabel(QLabel):
     def __init__(self, pixmap, parent=None):

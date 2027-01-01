@@ -458,7 +458,7 @@ class ReprintReceiptWindow(BaseDialog):
     def _get_receipt_info(self):
         receipt_number = self.le_receipt_number.text()
         threads_manager.start_thread(
-            "reprint_receipt",
+            "manage_receipts",
             receipt_number,
             replace_if_running=True,
             on_success=self._on_receipt_loaded
@@ -569,7 +569,7 @@ class ReprintReceiptWindow(BaseDialog):
         receipt_text = _format_receipt_text_for_thermal_printing(self.loaded_receipt_data)
         print_receipt(receipt_text)
 
-# ** Print order window **
+# ** Manage orders window **
 class ManageOrdersWindow(BaseDialog):
     def __init__(self, receipt_number:str, parent=None):
         super().__init__(title=session.get("msg")["orders_view"]["manage-orders"])
@@ -685,7 +685,7 @@ class ManageOrdersWindow(BaseDialog):
     def _get_receipt_info(self):
         receipt_number = self.le_receipt_number.text()
         threads_manager.start_thread(
-            "manage_orders",
+            "manage_receipts",
             receipt_number,
             replace_if_running=True,
             on_success=self._on_receipt_loaded

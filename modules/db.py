@@ -122,6 +122,23 @@ def _normalize_sort(sort: tuple | list | None) -> list[tuple[str, int]]:
     # List/tuple couple case: [("_id", -1), ("name", 1)]
     return [(field, direction) for field, direction in sort]
 
+# Sanitize $setOnInsert for mongita
+_MONGITA_SUPPORTED_OPS = {"$set", "$inc", "$push"}
+
+def _sanitize_for_mongita(update_doc: dict) -> dict:
+    if not isinstance(update_doc, dict):
+        return update_doc
+
+    sanitized = {}
+    for op, value in update_doc.items():
+        if op == "$setOnInsert":
+            # Already existing, not to be applied
+            continue
+        if op.startswith("$") and op not in _MONGITA_SUPPORTED_OPS:
+            continue
+        sanitized[op] = value
+    return sanitized
+
 # Find one from database
 def find_one(collection:str, filter:dict | None = None, projection:dict | None = None, sort:tuple | None = None):
     query_filter = filter if filter is not None else {}
@@ -254,14 +271,26 @@ def update_one(collection:str, p_filter:dict | None = None, p_query:dict | None 
         if is_local and upsert:
             if col.find_one(filter_doc) is None:
                 new_doc = dict(filter_doc)
-                if "$set" in update_doc and isinstance(update_doc["$set"], dict):
-                    new_doc.update(update_doc["$set"])
-                elif isinstance(update_doc, dict):
+                if isinstance(update_doc, dict):
+                    if isinstance(update_doc.get("$setOnInsert"), dict):
+                        new_doc.update(update_doc["$setOnInsert"])
+                    if isinstance(update_doc.get("$set"), dict):
+                        new_doc.update(update_doc["$set"])
+                    if isinstance(update_doc.get("$inc"), dict):
+                        for k, v in update_doc["$inc"].items():
+                            new_doc[k] = new_doc.get(k, 0) + v
+                    if isinstance(update_doc.get("$push"), dict):
+                        for k, v in update_doc["$push"].items():
+                            existing = list(new_doc.get(k, []))
+                            existing.append(v)
+                            new_doc[k] = existing
                     new_doc.update(
                         {k: v for k, v in update_doc.items() if not k.startswith("$")}
                     )
                 return col.insert_one(new_doc)
-            return col.update_one(filter_doc, update_doc, upsert=False)
+
+            safe_update = _sanitize_for_mongita(update_doc)
+            return col.update_one(filter_doc, safe_update, upsert=False)
 
         return col.update_one(filter_doc, update_doc, upsert=upsert)
     except PyMongoError as exc:
@@ -287,14 +316,26 @@ def update_many(collection:str, p_filter:dict | None = None, p_query:dict | None
         if is_local and upsert:
             if col.find_one(filter_doc) is None:
                 new_doc = dict(filter_doc)
-                if "$set" in update_doc and isinstance(update_doc["$set"], dict):
-                    new_doc.update(update_doc["$set"])
-                elif isinstance(update_doc, dict):
+                if isinstance(update_doc, dict):
+                    if isinstance(update_doc.get("$setOnInsert"), dict):
+                        new_doc.update(update_doc["$setOnInsert"])
+                    if isinstance(update_doc.get("$set"), dict):
+                        new_doc.update(update_doc["$set"])
+                    if isinstance(update_doc.get("$inc"), dict):
+                        for k, v in update_doc["$inc"].items():
+                            new_doc[k] = new_doc.get(k, 0) + v
+                    if isinstance(update_doc.get("$push"), dict):
+                        for k, v in update_doc["$push"].items():
+                            existing = list(new_doc.get(k, []))
+                            existing.append(v)
+                            new_doc[k] = existing
                     new_doc.update(
                         {k: v for k, v in update_doc.items() if not k.startswith("$")}
                     )
                 return col.insert_one(new_doc)
-            return col.update_many(filter_doc, update_doc, upsert=False)
+
+            safe_update = _sanitize_for_mongita(update_doc)
+            return col.update_many(filter_doc, safe_update, upsert=False)
 
         return col.update_many(filter_doc, update_doc, upsert=upsert)
     except PyMongoError as exc:
@@ -317,6 +358,45 @@ def delete_one(collection:str, p_query:dict | None = None):
         col = db[collection]
 
         col.delete_one(query)
+    except PyMongoError as exc:
+        if not is_local:
+            raise RemoteDatabaseError(
+                f"Impossible to connect to remote database: {exc}"
+            ) from exc
+        raise
+
+# Delete many from database
+def delete_many(collection:str, p_query:dict | None = None):
+    query = p_query if p_query is not None else {}
+
+    db, is_local = _get_current_db()
+
+    if db is None:
+        raise RemoteDatabaseError("Connection to remote database failed!")
+
+    try:
+        col = db[collection]
+
+        col.delete_many(query)
+    except PyMongoError as exc:
+        if not is_local:
+            raise RemoteDatabaseError(
+                f"Impossible to connect to remote database: {exc}"
+            ) from exc
+        raise
+
+# Drop collection from database
+def drop_collection(collection:str):
+    db, is_local = _get_current_db()
+
+    if db is None:
+        raise RemoteDatabaseError("Connection to remote database failed!")
+
+    if collection not in db.list_collection_names():
+        return
+
+    try:
+        db.drop_collection(collection)
     except PyMongoError as exc:
         if not is_local:
             raise RemoteDatabaseError(
@@ -592,8 +672,8 @@ def get_total_shift() -> dict:
         "progressive_receipts_number": receipts_count[1]
     }
 
-# Get receipt data for manage_orders window
-def get_receipt_data_for_manage_orders_window(receipt_number:str) -> dict:
+# Get receipt data for management
+def get_receipts_data_for_management(receipt_number:str) -> dict:
     # Check receipt number
     normalized_receipt_number = receipt_number.replace(" ", "")
     receipt_number_list = normalized_receipt_number.split("/")
@@ -613,6 +693,42 @@ def get_receipt_data_for_manage_orders_window(receipt_number:str) -> dict:
     return dict(receipt_data)
 
 # ** Orders Database **
+
+# Function for $regex working on local database
+def _matches_receipt_tokens(receipt: dict, tokens: list[str]) -> bool:
+    if not tokens:
+        return True
+
+    customer = str(receipt.get("customer") or "").lower()
+    products = receipt.get("products") or []
+
+    for token in tokens:
+        needle = token.lower()
+        in_customer = needle in customer
+
+        in_products = False
+        in_additions = False
+        for product in products:
+            if not isinstance(product, dict):
+                continue
+            prod_name = str(product.get("product") or "").lower()
+            if needle in prod_name:
+                in_products = True
+                break
+            for addition in product.get("additions") or []:
+                if isinstance(addition, dict):
+                    add_name = str(addition.get("addition") or "").lower()
+                    if needle in add_name:
+                        in_additions = True
+                        break
+            if in_additions:
+                break
+
+        if not (in_customer or in_products or in_additions):
+            return False
+
+    return True
+
 def get_receipts_for_orders_database(start_day:int, end_day:int, start_time:int, end_time:int, receipts_filter:str = "", receipts_page:int = 1) -> dict:
     max_receipts = 10 # Define how many receipts load from database
     receipts = {
@@ -621,13 +737,17 @@ def get_receipts_for_orders_database(start_day:int, end_day:int, start_time:int,
         "receipts_list": []
     }
 
-    db_filter: dict[str, Any] = {
+    _, is_local = _get_current_db()
+
+    base_filter: dict[str, Any] = {
         "numeric_date": {"$gte": start_day, "$lte": end_day},
-        "numeric_time": {"$gte": start_time, "$lte": end_time}
+        "numeric_time": {"$gte": start_time, "$lte": end_time},
     }
 
     tokens = [t.strip() for t in receipts_filter.split() if t.strip()]
-    if tokens:
+    db_filter: dict[str, Any] = dict(base_filter)
+
+    if tokens and not is_local:
         word_clauses = []
         for token in tokens:
             pattern = {"$regex": re.escape(token), "$options": "i"}
@@ -635,10 +755,9 @@ def get_receipts_for_orders_database(start_day:int, end_day:int, start_time:int,
                 "$or": [
                     {"customer": pattern},
                     {"products.product": pattern},
-                    {"products.additions.addition": pattern}
+                    {"products.additions.addition": pattern},
                 ]
             })
-
         db_filter["$and"] = word_clauses
 
     projection = {
@@ -647,16 +766,38 @@ def get_receipts_for_orders_database(start_day:int, end_day:int, start_time:int,
         "numeric_time": 0
     }
 
-    # Count documents
-    total_documents = count_documents("orders_receipts", db_filter)
-    if total_documents == 0: return receipts
+    if is_local and tokens:
+        local_projection = {
+            "_id": 0,
+            "numeric_date": 0,
+            "numeric_time": 0,
+        }
+        all_in_range = list(find_all("orders_receipts", base_filter, local_projection))
+        filtered_docs = [r for r in all_in_range if _matches_receipt_tokens(r, tokens)]
 
-    # Get total pages and set limits and skip
-    total_pages = ceil(total_documents / max_receipts)
-    if receipts_page > total_pages: receipts_page = total_pages
-    collections_to_skip = (receipts_page * max_receipts) - max_receipts
+        total_documents = len(filtered_docs)
+        if total_documents == 0:
+            return receipts
 
-    db_receipts_list = list(find_all("orders_receipts", db_filter, projection, skip=collections_to_skip, limit=max_receipts))
+        total_pages = ceil(total_documents / max_receipts)
+        if receipts_page > total_pages:
+            receipts_page = total_pages
+        collections_to_skip = (receipts_page * max_receipts) - max_receipts
+
+        db_receipts_list = filtered_docs[collections_to_skip : collections_to_skip + max_receipts]
+        db_receipts = filtered_docs
+    else:
+        # Count documents
+        total_documents = count_documents("orders_receipts", db_filter)
+        if total_documents == 0: return receipts
+
+        # Get total pages and set limits and skip
+        total_pages = ceil(total_documents / max_receipts)
+        if receipts_page > total_pages: receipts_page = total_pages
+        collections_to_skip = (receipts_page * max_receipts) - max_receipts
+
+        db_receipts_list = list(find_all("orders_receipts", db_filter, projection, skip=collections_to_skip, limit=max_receipts))
+
     receipts_list = []
 
     for receipt in db_receipts_list:
@@ -721,3 +862,74 @@ def get_receipts_for_orders_database(start_day:int, end_day:int, start_time:int,
     }
 
     return receipts
+
+# Delete receipt
+def delete_receipt(receipt_complete_number:str) -> None:
+    receipt_complete_number_list = receipt_complete_number.split("/")
+
+    # Check integrity
+    if len(receipt_complete_number_list) != 2: return
+    try:
+        receipt_number = int(receipt_complete_number_list[0])
+        progressive_receipts_number = int(receipt_complete_number_list[1])
+    except ValueError: return
+
+    query = {
+        "receipt_number": receipt_number,
+        "progressive_receipts_number": progressive_receipts_number
+    }
+    delete_one("orders_receipts", query)
+
+# Delete all searched receipts
+def delete_searched_receipts(start_day:int, end_day:int, start_time:int, end_time:int, receipts_filter:str = "") -> None:
+    _, is_local = _get_current_db()
+
+    base_filter: dict[str, Any] = {
+        "numeric_date": {"$gte": start_day, "$lte": end_day},
+        "numeric_time": {"$gte": start_time, "$lte": end_time},
+    }
+
+    tokens = [t.strip() for t in receipts_filter.split() if t.strip()]
+
+    if not tokens:
+        delete_many("orders_receipts", base_filter)
+        return
+
+    if not is_local:
+        db_filter: dict[str, Any] = dict(base_filter)
+        word_clauses = []
+        for token in tokens:
+            pattern = {"$regex": re.escape(token), "$options": "i"}
+            word_clauses.append({
+                "$or": [
+                    {"customer": pattern},
+                    {"products.product": pattern},
+                    {"products.additions.addition": pattern},
+                ]
+            })
+        db_filter["$and"] = word_clauses
+        delete_many("orders_receipts", db_filter)
+        return
+
+    projection = {"_id": 1, "customer": 1, "products": 1}
+    candidates = list(find_all("orders_receipts", base_filter, projection))
+    ids_to_delete = [
+        doc["_id"]
+        for doc in candidates
+        if "_id" in doc and _matches_receipt_tokens(doc, tokens)
+    ]
+
+    if not ids_to_delete:
+        return
+
+    try:
+        delete_many("orders_receipts", {"_id": {"$in": ids_to_delete}})
+    except Exception:
+        # Fallback difensivo se la versione di Mongita non gestisce $in in delete_many
+        for doc_id in ids_to_delete:
+            delete_one("orders_receipts", {"_id": doc_id})
+
+# Reset receipts database
+def reset_receipts_database() -> None:
+    drop_collection("orders_receipts")
+    drop_collection("orders_receipts_count")

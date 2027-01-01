@@ -23,7 +23,7 @@ from views.orders_database import OrdersDatabaseWindow
 from modules.threads_manager import threads_manager, CallableThread
 
 # Database and files import
-from modules.db import load_settings, ping_mongo, get_receipt_data_for_manage_orders_window
+from modules.db import load_settings, ping_mongo, get_receipts_data_for_management
 from modules.files_handle import load_messages
 
 if __name__ == "__main__":
@@ -60,8 +60,8 @@ if __name__ == "__main__":
         lambda conn_str, timeout=3000: CallableThread(ping_mongo, conn_str, timeout_ms=timeout)
     )
     threads_manager.register_thread(
-        "manage_orders",
-        lambda receipt_number: CallableThread(get_receipt_data_for_manage_orders_window, receipt_number)
+        "manage_receipts",
+        lambda receipt_number: CallableThread(get_receipts_data_for_management, receipt_number)
     )
 
     windows_manager.open_window("main_window")

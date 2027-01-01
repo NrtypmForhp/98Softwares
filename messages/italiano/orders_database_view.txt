@@ -13,3 +13,11 @@ receipts-filter: Filtro
 receipts-quantity: Quantità scontrini
 receipts-info-title: Info scontrini
 show-receipt-details: Dettagli scontrino
+receipt-details-products: Seleziona i prodotti per stampare l'ordine oppure inviarlo (non necessario sulla ristampa scontrino)
+no-receipts-found: Con i dati inseriti non è stato trovato nessuno scontrino!
+delete-receipt-warning: Stai per eliminare lo scontrino selezionato! Sei sicuro?
+warning-zone-description: ATTENZIONE!! I pulsanti qui sotto eliminano massivamente i record nel database!
+delete-searched-receipts: Elim ricerca
+delete-searched-receipts-description: Questa funzione eliminerà tutti i record della ricerca attuale dal database! Sei sicuro?
+reset-receipts-database: Reset totale
+reset-receipts-database-description: Questa funzione resetterà completamente il database, eliminando tutti gli scontrini e relativo conteggio! Sei sicuro?

@@ -316,3 +316,11 @@ QCalendarWidget QSpinBox{
     selection-background-color: rgb(253, 222, 85);
     selection-color: rgb(36, 36, 36);
 }
+QSpinBox{
+    background-color: rgb(36, 36, 36);
+    color: rgb(253, 222, 85);
+}
+QTimeEdit{
+    background-color: rgb(36, 36, 36);
+    color: rgb(253, 222, 85);
+}

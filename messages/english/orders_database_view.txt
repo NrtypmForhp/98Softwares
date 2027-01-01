@@ -13,3 +13,11 @@ receipts-filter: Filter
 receipts-quantity: Receipts quantity
 receipts-info-title: Receipts info
 show-receipt-details: Receipt details
+receipt-details-products: Select the products to print the order or send it (not required on the receipt reprint)
+no-receipts-found: No receipt was found with the entered data!
+delete-receipt-warning: You're going to delete the selected receipt! Are you sure?
+warning-zone-description: WARNING!! The buttons below massively delete records in the database!
+delete-searched-receipts: Del search
+delete-searched-receipts-description: This feature will delete all current search records from the database! Are you sure?
+reset-receipts-database: Total reset
+reset-receipts-database-description: This feature will completely reset the database, deleting all receipts and their count! Are you sure?
